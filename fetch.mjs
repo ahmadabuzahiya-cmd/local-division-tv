@@ -470,10 +470,13 @@ await (async () => {
   async function engage(id) {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const r = await fetch('https://api.engageplatform.ai/api/v1/portfolio/listings/' + id + '/brochure', { headers: { accept: 'application/json', 'user-agent': HEADERS['user-agent'] || 'Mozilla/5.0' } });
+        // the public brochure endpoint only answers requests that come from Engage's own brochure page
+        const r = await fetch('https://api.engageplatform.ai/api/v1/portfolio/listings/' + id + '/brochure', { headers: {
+          accept: 'application/json', 'user-agent': HEADERS['user-agent'] || 'Mozilla/5.0',
+          origin: 'https://app.engageplatform.ai', referer: 'https://app.engageplatform.ai/brochure/' + id } });
         if (r.status === 404) return { imgs: [], miss: Date.now() };
         if (r.status === 429) { await sleep(6000 * attempt); continue; }
-        if (!r.ok) return null;
+        if (!r.ok) { console.log('Engage', id, 'answered', r.status); return null; }
         const d = (await r.json()).data || {}, L = d.listable || {};
         const tree = String(L.location_tree || '').split(',').map(t => t.trim()).filter(Boolean);
         return {
