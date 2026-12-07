@@ -1058,6 +1058,10 @@ var css = TOKENS
   var status = {err:[]}, soldAreas = [], soldIdx = 0, rentedAreas = [], rentedIdx = 0, SOLD_EVERY = 8;
   var DEALS = [], dealIdx = 0, DEAL_EVERY = 6; // latest Local Division closed deals → "deal closed" celebration slide
   var dataStamp = null; // data.json's "updated" time; the slideshow only rebuilds when it changes
+  // our own deals from the LOCAL PIPELINE sheet (pipeline.json): replaces the Property Finder sold/rented and claimed-deal slides
+  var PIPE = [], pipeIdx = 0;
+  function loadPipe(){ return fetch('pipeline.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d && d.deals) PIPE = d.deals.filter(function(x){ return x.imgs && x.imgs.length; }); }).catch(function(){}); }
+  function ourSlide(key){ var d = PIPE[pipeIdx % PIPE.length]; pipeIdx++; return {kind:'ours', key:'ours:' + key, d:d}; }
   function loadDeals(){ return fetch('deals.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d && d.deals) DEALS = d.deals; }).catch(function(){}); }
   function load(){
     return fetch('data.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ if (!r.ok) throw new Error('data ' + r.status); return r.json(); })
@@ -1104,10 +1108,12 @@ var css = TOKENS
       out.push(x); n++;
       // a "deal closed" celebration every few slides — but only when there are no inactive-agent slides to pair with
       // (when there are, each deal follows a "needs to be more active" slide instead; see below)
-      if (DEALS.length && !coldAgents.length && n % DEAL_EVERY === 0){ out.push({kind:'deal', key:'deal:' + n, d: DEALS[dealIdx % DEALS.length]}); dealIdx++; }
+      if (PIPE.length && !coldAgents.length && n % DEAL_EVERY === 0) out.push(ourSlide('d' + n));
+      else if (!PIPE.length && DEALS.length && !coldAgents.length && n % DEAL_EVERY === 0){ out.push({kind:'deal', key:'deal:' + n, d: DEALS[dealIdx % DEALS.length]}); dealIdx++; }
       // the price comparison now shows on the listing slide itself; the market report (just sold / rented) stays its own slide
       // every few slides a market-activity slide, alternating just sold / just rented
-      if ((soldAreas.length || rentedAreas.length) && n % SOLD_EVERY === 0){
+      if (PIPE.length && n % SOLD_EVERY === 0) out.push(ourSlide('s' + n));
+      else if ((soldAreas.length || rentedAreas.length) && n % SOLD_EVERY === 0){
         var rentTurn = rentedAreas.length && (!soldAreas.length || (n / SOLD_EVERY) % 2 === 0);
         out.push({kind: rentTurn ? 'rented' : 'sold', key: (rentTurn ? 'rented:' : 'sold:') + n});
       }
@@ -1117,7 +1123,8 @@ var css = TOKENS
     if (coldAgents.length){
       var addCold = function(key){
         withCold.push({kind:'cold', key:key});
-        if (DEALS.length){ withCold.push({kind:'deal', key:'deal:' + key, d: DEALS[dealIdx % DEALS.length]}); dealIdx++; }
+        if (PIPE.length) withCold.push(ourSlide('c' + key));
+        else if (DEALS.length){ withCold.push({kind:'deal', key:'deal:' + key, d: DEALS[dealIdx % DEALS.length]}); dealIdx++; }
       };
       var withCold = [], c = 0;
       addCold('cold:0');
@@ -1356,6 +1363,39 @@ var css = TOKENS
       startBar();
     }
   }
+  // "Just sold / Just rented by us": the listing's own photos (Engage), the deal from the LOCAL PIPELINE sheet
+  function showOurs(d){
+    var ph = $('tvph'), rent = d.kind === 'rented';
+    tv.appendChild(makeConfetti());
+    imgs = d.imgs.map(function(u){ var el = new Image(); el.onerror = function(){ el.dataset.bad = 1; }; el.src = u; ph.insertBefore(el, $('tvtags')); return el; });
+    var dots = $('tvdots'); dots.innerHTML = d.imgs.map(function(){ return '<i></i>'; }).join('');
+    var p = 0;
+    function step(){
+      var k = 0; while (imgs[p] && imgs[p].dataset.bad && k < imgs.length){ p = (p+1) % imgs.length; k++; }
+      imgs.forEach(function(el,i){ el.classList.toggle('on', i === p); });
+      [].forEach.call(dots.children, function(dd,i){ dd.classList.toggle('on', i === p); });
+      p = (p+1) % imgs.length;
+    }
+    step(); photoTimer = setInterval(step, SLIDE_MS / imgs.length);
+    $('tvtags').innerHTML = '<div class="tg Deal">' + (rent ? 'Just rented' : 'Just sold') + '</div>';
+    var ags = d.agents || [], a0 = ags[0] || {};
+    var ini = (a0.name || '').split(/\s+/).filter(Boolean).map(function(w){ return w[0]; }).slice(0,2).join('').toUpperCase();
+    var names = ags.map(function(a){ return a.name; }).join(' & ');
+    $('tvag').innerHTML = a0.name ? ((a0.avatar ? '<img class="av" src="' + esc(a0.avatar) + '" alt="">' : '<div class="av ini">' + esc(ini) + '</div>')
+      + '<div class="fd"><span>' + (rent ? 'Rented by' : 'Sold by') + '</span><b>' + esc(names) + '</b></div>') : '';
+    var av = tv.querySelector('#tvag img.av'); if (av) av.onerror = function(){ av.outerHTML = '<div class="av ini">' + esc(ini) + '</div>'; };
+    var bed = d.beds === 0 || /studio/i.test(String(d.beds)) ? 'Studio' : (d.beds ? d.beds + ' BR' : '');
+    var what = [bed, d.ptype, d.size ? num(d.size) + ' sq ft' : ''].filter(Boolean).join(' · ');
+    var big = d.price ? (d.price >= 1e6 ? (d.price / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M' : num(d.price)) : '';
+    var when = d.date ? new Date(d.date + 'T00:00:00+04:00').toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'}) : '';
+    $('tvbd').innerHTML = '<div class="loc fd">' + esc(d.area || 'Dubai') + '</div>' + (d.bld ? '<div class="sub fd">' + esc(d.bld) + '</div>' : '')
+      + (d.title ? '<div class="ti fd" style="animation-delay:.1s">' + esc(d.title) + '</div>' : '')
+      + (what ? '<div class="pt fd" style="animation-delay:.15s">' + esc(what) + '</div>' : '')
+      + (big ? '<div class="pr fd" style="animation-delay:.2s"><span class="cur">AED</span>' + big + (rent ? '<small>/ year</small>' : '') + '</div>' : '')
+      + '<div class="pt fd" style="animation-delay:.25s">' + (rent ? 'Rented' : 'Sold') + (when ? ' · reserved ' + when : '') + ' · Local Division</div>';
+    $('tvref').textContent = d.ref || '';
+    startBar();
+  }
   function show(){
     if (pos >= queue.length - 1){ shown = {}; buildQueue(); } // round finished (or nothing left): start a new one
     if (!queue.length) return;
@@ -1372,6 +1412,7 @@ var css = TOKENS
     if (x.kind === 'comp'){ showComp(x.of); return; }
     if (x.kind === 'sold' || x.kind === 'rented'){ showSold(x.kind === 'rented'); return; }
     if (x.kind === 'deal'){ showDeal(x.d); return; }
+    if (x.kind === 'ours'){ showOurs(x.d); return; }
     imgs = x.imgs.map(function(u){ var el = new Image(); el.onerror = function(){ el.dataset.bad = 1; }; el.src = u; ph.insertBefore(el, $('tvtags')); return el; });
     var dots = $('tvdots'); dots.innerHTML = x.imgs.map(function(){ return '<i></i>'; }).join('');
     var p = 0;
@@ -1422,7 +1463,8 @@ var css = TOKENS
     });
   }
   function clock(){ $('tvclock').textContent = new Date().toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit', timeZone:'Asia/Dubai'}); }
-  loadDeals().then(function(){ refresh(); }); setInterval(refresh, REFRESH_MIN * 60000); // deals ready before the first queue is built
+  Promise.all([loadDeals(), loadPipe()]).then(function(){ refresh(); });
+  setInterval(loadPipe, 10 * 60000); // new deals join at the next queue rebuild (new listing data or a new round) setInterval(refresh, REFRESH_MIN * 60000); // deals ready before the first queue is built
   setInterval(loadDeals, 30 * 60000); // deals change slowly
   clock(); setInterval(clock, 15000);
   tv.addEventListener('click', function(){ var el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen(); });

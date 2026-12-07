@@ -443,6 +443,77 @@ if (prevDeals && prevDeals.fetchedAt && (Date.now() - Date.parse(prevDeals.fetch
   }
 }
 
+// ========== Just sold / just rented BY US — from the LOCAL PIPELINE 2026 sheet ==========
+// A read-only Apps Script feed shares only date, listing ref, agents, price and status (no fees, no clients).
+// Each deal's photos and details come from Engage's public brochure data for that listing reference.
+const PIPELINE_URL = process.env.PIPELINE_URL || 'https://script.google.com/macros/s/AKfycbw1CYsPJubQECpgNhF5R8J8UbysMeahPWH9ucfqjnbR9lSkonj3wd-g0ddkXxzReSc/exec';
+const PIPE_DAYS = 60, PIPE_MAX = 16;
+const PIPE_SKIP = /\bsaif\b/i;                            // left the company: kept in totals, not celebrated
+// Local Division agents who may have no live listing right now (everyone with a live listing is picked up automatically)
+const PIPE_EXTRA = ['Malak Chouiref', 'Mohammad Abughaush', 'Mamoun Hemora'];
+await (async () => {
+  let feed;
+  try {
+    const r = await fetch(PIPELINE_URL, { redirect: 'follow' });
+    feed = await r.json();
+  } catch (e) { console.log('Pipeline feed not reachable; keeping previous pipeline.json'); return; }
+  if (!feed || !Array.isArray(feed.deals)) { console.log('Pipeline feed empty or not authorised yet; keeping previous pipeline.json'); return; }
+  let prev = {};
+  try { if (existsSync('pipeline.json')) prev = JSON.parse(readFileSync('pipeline.json', 'utf8')).cache || {}; } catch (e) {}
+  // agent photos from our live listings (Property Finder avatars), matched on first + last name
+  const key = n => { const w = String(n || '').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(x => x.length > 1); return w.length ? w[0] + ' ' + w[w.length - 1] : ''; };
+  const avatars = {}, fullName = {};
+  for (const x of listings) if (x.agent) { const k = key(x.agent); if (x.avatar && !avatars[k]) avatars[k] = x.avatar; if (!fullName[k]) fullName[k] = x.agent; }
+  for (const n of PIPE_EXTRA) { const k = key(n); if (!fullName[k]) fullName[k] = n; }
+  // "Toni Elia Abou Jaoude ( w/ Int. Refer to Simona B. )" → Toni Elia Abou Jaoude; other branches, Portfolio/PMGT, External → not ours
+  const localAgent = a => { const clean = String(a || '').split('\n')[0].replace(/\(.*$/, '').trim(); const k = key(clean); return fullName[k] && !PIPE_SKIP.test(clean) ? fullName[k] : null; };
+  async function engage(id) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const r = await fetch('https://api.engageplatform.ai/api/v1/portfolio/listings/' + id + '/brochure', { headers: { accept: 'application/json', 'user-agent': HEADERS['user-agent'] || 'Mozilla/5.0' } });
+        if (r.status === 404) return { imgs: [], miss: Date.now() };
+        if (r.status === 429) { await sleep(6000 * attempt); continue; }
+        if (!r.ok) return null;
+        const d = (await r.json()).data || {}, L = d.listable || {};
+        const tree = String(L.location_tree || '').split(',').map(t => t.trim()).filter(Boolean);
+        return {
+          title: d.title || '', ptype: L.type || '', beds: L.bedrooms, baths: L.bathrooms, size: L.size ? Math.round(L.size) : null,
+          bld: tree.length > 1 ? tree[0] : '', area: tree.length ? tree[tree.length - 1] : '', loc: tree.join(' · '),
+          imgs: (L.images || []).map(i => i.url).filter(Boolean).slice(0, 8)
+        };
+      } catch (e) { await sleep(3000); }
+    }
+    return null;
+  }
+  const cut = Date.now() - PIPE_DAYS * 864e5, cache = {}, deals = [];
+  let looked = 0;
+  for (const d of feed.deals) {
+    if (deals.length >= PIPE_MAX) break;
+    if (!d.date || Date.parse(d.date) < cut) continue;
+    if (PIPE_SKIP.test(d.sellerAgent || '') && PIPE_SKIP.test(d.buyerAgent || '')) continue;
+    const agents = [...new Set([d.sellerAgent, d.buyerAgent].map(localAgent).filter(Boolean))];
+    if (!agents.length) continue;
+    const m = /^[A-Z]{2}-([SR])-(\d+)/i.exec(d.ref || '');
+    if (!m) continue;
+    const kind = m[1].toUpperCase() === 'R' ? 'rented' : 'sold';   // the listing reference says sale or rental
+    let det = prev[d.ref];
+    if (det && det.miss && Date.now() - det.miss > 864e5) det = null;   // re-check a missing listing once a day
+    if (!det && looked < 25) { det = await engage(m[2]); looked++; await sleep(1500); }
+    if (det) cache[d.ref] = det;
+    if (!det || !det.imgs || !det.imgs.length) continue;
+    deals.push({
+      kind, date: d.date, ref: d.ref, price: d.price, status: d.status || '',
+      agents: agents.map(a => ({ name: a, avatar: avatars[key(a)] || '' })),
+      title: det.title, ptype: det.ptype, beds: det.beds, baths: det.baths, size: det.size, bld: det.bld, area: det.area, loc: det.loc, imgs: det.imgs
+    });
+  }
+  const json = JSON.stringify({ fetchedAt: new Date().toISOString(), deals, cache });
+  let prevJson = null; try { if (existsSync('pipeline.json')) prevJson = readFileSync('pipeline.json', 'utf8'); } catch (e) {}
+  const strip = t => t ? t.replace(/"fetchedAt":"[^"]*",/, '') : t;
+  if (strip(prevJson) !== strip(json)) writeFileSync('pipeline.json', json);
+  console.log('Pipeline:', deals.length, 'deals with photos (' + feed.deals.length + ' in the feed, ' + looked + ' looked up on Engage)');
+})();
+
 // ========== Location gazetteer + price index for the Listing Price Estimator ==========
 // 1) Harvest the full Dubai location gazetteer (name + transaction slug + area) from Property Finder's
 //    location search, so the estimator typeahead covers every community and building, like PF itself.
