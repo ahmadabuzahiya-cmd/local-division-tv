@@ -449,7 +449,13 @@ if (prevDeals && prevDeals.fetchedAt && (Date.now() - Date.parse(prevDeals.fetch
 // 2) Crawl registered DLD transactions for EVERY Dubai community the gazetteer returns → median AED/sqft
 //    by property type x bedroom band, per community and per building (deep pagination, outliers trimmed,
 //    last ~18 months). Rebuilds at most once a day. No CORS at build time.
-if (await (async () => {
+// Runs ONLY in the nightly price-index workflow (PRICE_INDEX=1): it takes well over an hour, and running it
+// inside the 10-minute listings job got every listings run cancelled before it could save.
+const PI_T0 = Date.now(), PI_BUDGET_MS = (+process.env.PI_BUDGET_MIN || 300) * 60e3;
+const piOver = () => Date.now() - PI_T0 > PI_BUDGET_MS;
+if (process.env.PRICE_INDEX !== '1') console.log('Price index: skipped in the listings job (built nightly)');
+if (process.env.PRICE_INDEX === '1' && await (async () => {
+  if (process.env.PI_FORCE === '1') return true;
   try {
     if (existsSync('price-index.json')) {
       const prev = JSON.parse(readFileSync('price-index.json', 'utf8'));
@@ -516,7 +522,9 @@ if (await (async () => {
   if (communityList.length < 20) communityList = [['downtown-dubai', 'Downtown Dubai'], ['dubai-marina', 'Dubai Marina'], ['business-bay', 'Business Bay'], ['jumeirah-village-circle-jvc', 'Jumeirah Village Circle (JVC)'], ['palm-jumeirah', 'Palm Jumeirah'], ['jumeirah-lake-towers-jlt', 'Jumeirah Lake Towers (JLT)']];
   const index = { generatedAt: new Date().toISOString(), communities: {}, buildings: {} };
   const seenBuild = {};
+  let piStopped = false;
   for (const [slug, name] of communityList) {
+    if (piOver()) { piStopped = true; console.log('Time budget reached during communities; keeping previous data for the rest'); break; }
     const sale = await crawl('sold', slug); await sleep(150);
     const rent = await crawl('rent', slug); await sleep(150);
     if (!sale.length && !rent.length) continue;
@@ -531,6 +539,7 @@ if (await (async () => {
   const active = Object.keys(seenBuild).filter(k => (seenBuild[k].sale.length + seenBuild[k].rent.length) >= 2).slice(0, BLD_MAX);
   let bdone = 0;
   for (const bslug of active) {
+    if (piOver()) { piStopped = true; console.log('Time budget reached during buildings; keeping previous data for the rest'); break; }
     const b = seenBuild[bslug], bsale = [], brent = [];
     for (const [kind, arr] of [['sold', bsale], ['rent', brent]]) {
       for (let p = 1; p <= BLD_PAGES; p++) {
@@ -551,6 +560,16 @@ if (await (async () => {
   for (const bslug in seenBuild) { if (index.buildings[bslug]) continue; const b = seenBuild[bslug]; if (b.sale.length + b.rent.length < 3) continue; index.buildings[bslug] = { name: b.name, area: b.area, sale: byType(b.sale), rent: byType(b.rent), sx: samples(b.sale), rx: samples(b.rent) }; }
   console.log('Deep building fetch:', bdone, 'buildings');
 
+  // anything this run did not reach keeps its figures from the previous index
+  try {
+    if (existsSync('price-index.json')) {
+      const old = JSON.parse(readFileSync('price-index.json', 'utf8'));
+      let kept = 0;
+      for (const k in (old.communities || {})) if (!index.communities[k]) { index.communities[k] = old.communities[k]; kept++; }
+      for (const k in (old.buildings || {})) if (!index.buildings[k]) { index.buildings[k] = old.buildings[k]; kept++; }
+      if (kept) console.log('Kept', kept, 'entries from the previous index' + (piStopped ? ' (time budget)' : ''));
+    }
+  } catch (e) {}
   const idxJson = JSON.stringify(index);
   let prevIdx = null; try { if (existsSync('price-index.json')) prevIdx = readFileSync('price-index.json', 'utf8'); } catch (e) {}
   const strip = s => s ? s.replace(/"generatedAt":"[^"]*",/, '') : s;
