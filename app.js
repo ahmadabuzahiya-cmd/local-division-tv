@@ -493,6 +493,7 @@
                   + (d ? '<div class="d">' + (d > 0 ? aed(d) + ' below ours' : aed(-d) + ' above ours') + '</div>' : '')
                   + '</div></a>';
               }).join('') + '</div></div>' : '')
+        + (engageId(x.ref) ? '<button class="btn3" id="pshare" data-ref="' + e(x.ref) + '">' + SHR + '<span>Share brochure with a client</span></button>' : '')
         + (x.branch ? '<div class="brnote">' + e(branchName[x.branch] || '') + ' listing — full photos, details and brochure on Property Finder.</div>' : '<button class="btn2" data-ref="' + e(x.ref) + '">' + DL + '<span class="lb">Download brochure (PDF)</span></button>')
         + (x.url ? '<a class="btn" href="' + e(x.url) + '" target="_blank" rel="noopener">View on Property Finder</a>' : '')
         + '</div>';
@@ -707,6 +708,92 @@
         .then(function(){ if (btn){ btn.classList.remove('busy'); btn.removeAttribute('aria-busy'); } if (label) label.textContent = was; });
     }
     sheet.addEventListener('click', function(ev){ var b = ev.target.closest('.btn2'); if (b) brochure(b.getAttribute('data-ref'), b); });
+
+    // ---------- share the Engage brochure under any Local Division agent's name ----------
+    // engageplatform.ai/brochure/<listing number>/<agent-slug> shows the listing with that agent's name, photo and contacts,
+    // so a colleague can send a teammate's listing to a client without the client seeing the listing agent.
+    var ENGAGE = 'https://app.engageplatform.ai/brochure/';
+    var EXTRA_AGENTS = ['Malak Chouiref', 'Mohammad Abughaush']; // Local Division brokers who may have no live listing
+    var ENGAGE_SLUG = {'Hussain Abdullatif Baqer Ali Alsaffar': 'hussain-alsaffar'}; // Property Finder name differs from Engage
+    var ME_KEY = 'bh-me';
+    var SHR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>';
+    function engageId(ref){ var m = /^BH-[SR]-(\d+)/.exec(ref || ''); return m ? m[1] : null; }
+    function slugOf(n){ return String(n).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+    function brochureLink(ref, name){ return ENGAGE + engageId(ref) + '/' + (ENGAGE_SLUG[name] || slugOf(name)); }
+    function localAgents(){
+      var m = {};
+      L.forEach(function(x){ if (x.agent && !/portfolio/i.test(x.agent) && !m[x.agent]) m[x.agent] = x.avatar || ''; });
+      EXTRA_AGENTS.forEach(function(n){ if (!(n in m)) m[n] = ''; });
+      return Object.keys(m).sort().map(function(n){ return {name: n, avatar: m[n]}; });
+    }
+    function getMe(){ try { return localStorage.getItem(ME_KEY) || ''; } catch (er) { return ''; } }
+    function setMe(n){ try { localStorage.setItem(ME_KEY, n); } catch (er) {} }
+    function initials(n){ return String(n || '').split(/\s+/).filter(Boolean).map(function(w){ return w[0]; }).slice(0, 2).join('').toUpperCase(); }
+    var shst = document.createElement('style');
+    shst.textContent = '.btn3{display:flex;align-items:center;justify-content:center;gap:var(--s-2);width:100%;margin-top:var(--s-6);padding:14px;border:0;border-radius:var(--r-md);background:var(--accent);color:var(--on-accent);font-weight:600;font-size:15px;cursor:pointer}'
+      + '.btn3 svg{width:18px;height:18px;flex:none}.btn3+.btn2{margin-top:var(--s-2);background:var(--surface-3);color:var(--text-1)}'
+      + '.pick{position:fixed;inset:0;z-index:60;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55)}.pick.open{display:flex}'
+      + '.pick .pw{width:100%;max-width:520px;max-height:86vh;overflow-y:auto;background:var(--surface-1);border-radius:18px 18px 0 0;padding:var(--s-5) var(--s-4) calc(var(--s-5) + env(safe-area-inset-bottom,0px));animation:sheetin .22s var(--ease)}'
+      + 'body.pc .pick{align-items:center}body.pc .pick .pw{border-radius:18px}'
+      + '.pick h4{font-size:18px;font-weight:600}.pick .ld{font-size:13px;color:var(--text-2);margin:4px 0 var(--s-4)}'
+      + '.pick .ag2{display:flex;align-items:center;gap:var(--s-3);width:100%;padding:10px var(--s-2);border:0;border-radius:var(--r-md);background:none;color:var(--text-1);font-size:15px;font-weight:500;text-align:left;cursor:pointer}.pick .ag2:hover{background:var(--surface-3)}'
+      + '.pick .ag2.on{background:var(--surface-3)}.pick .ag2 img,.pick .ag2 i{width:40px;height:40px;border-radius:50%;object-fit:cover;object-position:top;flex:none;display:grid;place-items:center;background:var(--surface-3);font-style:normal;font-size:14px;font-weight:600;color:var(--text-2)}'
+      + '.pick .as{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);padding:var(--s-3);border-radius:var(--r-md);background:var(--surface-2);font-size:14px}.pick .as b{font-weight:600}'
+      + '.pick .lk{margin-top:var(--s-3);padding:10px var(--s-3);border-radius:var(--r-md);background:var(--surface-2);font-size:12px;color:var(--text-2);word-break:break-all}'
+      + '.pick .act{display:block;width:100%;margin-top:var(--s-2);padding:13px;border:0;border-radius:var(--r-md);background:var(--surface-3);color:var(--text-1);font-size:15px;font-weight:600;text-align:center;text-decoration:none;cursor:pointer}'
+      + '.pick .act.pri{margin-top:var(--s-4);background:#25D366;color:#0b2e17}.pick .chg{border:0;background:none;color:var(--accent-text);font-weight:600;font-size:14px;cursor:pointer;padding:4px}'
+      + '.pick .x{display:block;width:100%;margin-top:var(--s-3);padding:10px;border:0;background:none;color:var(--text-3);font-size:14px;cursor:pointer}';
+    document.head.appendChild(shst);
+    var picker = document.createElement('div'); picker.className = 'pick'; document.body.appendChild(picker);
+    function closePicker(){ picker.classList.remove('open'); picker.innerHTML = ''; }
+    picker.addEventListener('click', function(ev){ if (ev.target === picker) closePicker(); });
+    function openShare(ref, change){
+      var x = L.concat(BR).filter(function(y){ return y.ref === ref; })[0]; if (!x || !engageId(ref)) return;
+      var agents = localAgents(), me = getMe();
+      var known = agents.some(function(a){ return a.name === me; });
+      if (change || !known){
+        picker.innerHTML = '<div class="pw" role="dialog" aria-label="Choose your name"><h4>Who is sharing?</h4>'
+          + '<div class="ld">The brochure will show your name, photo and contact details. Your choice is remembered on this device.</div>'
+          + agents.map(function(a){
+              return '<button class="ag2' + (a.name === me ? ' on' : '') + '" data-me="' + e(a.name) + '">'
+                + (a.avatar ? '<img src="' + e(a.avatar) + '" alt="">' : '<i>' + e(initials(a.name)) + '</i>') + '<span>' + e(a.name) + '</span></button>';
+            }).join('')
+          + '<button class="x" data-close="1">Cancel</button></div>';
+        picker.classList.add('open');
+        picker.onclick = function(ev){
+          if (ev.target === picker || ev.target.closest('[data-close]')) return closePicker();
+          var b = ev.target.closest('[data-me]'); if (b){ setMe(b.getAttribute('data-me')); openShare(ref, false); }
+        };
+        return;
+      }
+      var link = brochureLink(ref, me), p = parts(x);
+      var line = [kind(x).replace('For sale · ', '').replace('For rent · ', '') + (x.beds ? ' · ' + (x.beds === 0 ? 'Studio' : x.beds + ' bed') : ''), p.area,
+        x.por || !x.price ? '' : aed(x.price) + (x.type === 'Sale' ? '' : ' / ' + (x.period || 'year'))].filter(Boolean).join(' · ');
+      var msg = line + '\n' + link;
+      picker.innerHTML = '<div class="pw" role="dialog" aria-label="Share brochure"><h4>Share brochure</h4>'
+        + '<div class="ld">' + e(x.title || '') + '</div>'
+        + '<div class="as"><span>Sharing as <b>' + e(me) + '</b></span><button class="chg" data-change="1">Change</button></div>'
+        + '<div class="lk">' + e(link) + '</div>'
+        + '<a class="act pri" href="https://wa.me/?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener">Send on WhatsApp</a>'
+        + '<button class="act" data-copy="1">Copy link</button>'
+        + (navigator.share ? '<button class="act" data-native="1">More sharing options</button>' : '')
+        + '<a class="act" href="' + e(link) + '" target="_blank" rel="noopener">Open brochure</a>'
+        + '<button class="x" data-close="1">Close</button></div>';
+      picker.classList.add('open');
+      picker.onclick = function(ev){
+        if (ev.target === picker || ev.target.closest('[data-close]')) return closePicker();
+        if (ev.target.closest('[data-change]')) return openShare(ref, true);
+        if (ev.target.closest('[data-copy]')){
+          var done = function(){ toast('Link copied'); };
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, function(){ window.prompt('Copy this link', link); });
+          else window.prompt('Copy this link', link);
+          return;
+        }
+        if (ev.target.closest('[data-native]')){ navigator.share({title: x.title || 'Property brochure', text: line, url: link}).catch(function(){}); }
+      };
+    }
+    sheet.addEventListener('click', function(ev){ var b = ev.target.closest('#pshare'); if (b) openShare(b.getAttribute('data-ref'), false); });
+    window.addEventListener('popstate', closePicker);
 
     // tapping a card opens its details (with the market check); the details screen links on to Property Finder
     main.addEventListener('click', function(ev){
