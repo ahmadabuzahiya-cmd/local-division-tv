@@ -29,7 +29,6 @@
   var TV = /[?&]view=tv/.test(qp) || (!/[?&]view=(pc|phone)/.test(qp) && androidTV);
   var PHONE = !TV;                                   // the browse view runs for everything that isn't the slideshow
   var PC = PHONE && (/[?&]view=pc/.test(qp) || !isPhone); // wide layout on computers and ?view=pc; narrow only on real phones
-  var EST = /[?&]view=estimate/.test(qp);            // the Listing Price Estimator is its own standalone view
   // --- shared flags for the four alerts (market position, stale listing, inactive agent) ---
   var MKT_OVER = 0.25;   // red "price reduction required" when priced more than 25% above the cheapest rival
   var STALE_DAYS = 90;   // amber "remove or refresh" when live longer than this
@@ -52,8 +51,6 @@
     Object.keys(latest).forEach(function(a){ if (latest[a] && latest[a] < cut) out.push({name: a, days: daysLive(latest[a]) || 0, avatar: av[a] || ''}); });
     return out.sort(function(p, q){ return q.days - p.days; });
   }
-
-  if (EST){ estimator(); return; }
 
   if (PHONE){
     var pcss = TOKENS
@@ -203,6 +200,11 @@
     + '.btn{display:block;text-align:center;margin-top:var(--s-6);padding:14px;border-radius:var(--r-md);background:var(--accent);color:var(--on-accent);font-weight:600;text-decoration:none;font-size:15px}'
     + '.btn:active{filter:brightness(.92)}'
     // recently sold
+    + '.ourbd{margin:var(--s-3) var(--s-3) 0;padding:var(--s-3) var(--s-4);border-radius:var(--r-lg);background:var(--surface-1);font-size:13px;color:var(--text-2)}.ourbd b{color:var(--text-1);font-size:15px}'
+    + '.ours{padding:var(--s-3);display:grid;gap:var(--s-3)}.od{display:grid;grid-template-columns:96px 1fr;gap:var(--s-3);background:var(--surface-1);border-radius:var(--r-lg);overflow:hidden;color:inherit;text-decoration:none}'
+    + '.od img{width:96px;height:100%;min-height:96px;object-fit:cover;display:block}.od div{padding:var(--s-3) var(--s-3) var(--s-3) 0;display:flex;flex-direction:column;gap:2px;min-width:0}'
+    + '.od b{font-size:15px;font-weight:600}.od i,.od u{font-style:normal;text-decoration:none;font-size:12px;color:var(--text-3)}.od em{font-style:normal;font-weight:600;font-variant-numeric:tabular-nums}.od em small{font-weight:400;color:var(--text-2)}'
+    + 'body.pc .ours{grid-template-columns:repeat(auto-fill,minmax(380px,1fr));padding:var(--s-4)}body.pc .ourbd{margin:var(--s-4) var(--s-4) 0}'
     + '.sold{padding:var(--s-2) var(--s-3) 0;display:grid;gap:var(--s-3)}'
     + '.sold .a{background:var(--surface-1);border-radius:var(--r-lg);padding:var(--s-4) var(--s-4) var(--s-2)}'
     + '.sold h3{font-family:var(--serif);font-size:20px;color:var(--accent-text);font-weight:400;margin-bottom:var(--s-2)}.sold h3 small{font-family:var(--font);font-size:13px;color:var(--text-3)}'
@@ -251,10 +253,10 @@
       + BRANCHES.map(function(b){ return '<option value="' + b.key + '">' + e(b.name) + '</option>'; }).join('')
       + '<option value="all" selected>All branches</option>';
     var app = document.createElement('div');
-    app.innerHTML = '<div class="top"><div class="row1"><span class="logo">' + LOGO + '<em>Trust Better. Get Better.</em></span><span style="display:flex;gap:10px;align-items:center"><a href="?view=estimate" style="font-size:13px;font-weight:600;color:var(--accent,#2C537A);text-decoration:none;border:1px solid var(--line,#DADADA);border-radius:8px;padding:7px 12px;white-space:nowrap">◇ Price estimator</a><label class="brsel"><select id="pbranch" aria-label="Branch">' + branchOpts + '</select></label></span></div>'
+    app.innerHTML = '<div class="top"><div class="row1"><span class="logo">' + LOGO + '<em>Trust Better. Get Better.</em></span><span style="display:flex;gap:10px;align-items:center"><label class="brsel"><select id="pbranch" aria-label="Branch">' + branchOpts + '</select></label></span></div>'
       + '<div class="stats" id="pstats">Loading…</div>'
-      + '<div class="tabs"><button class="on" data-tab="list">Listings</button><button data-tab="sold">Just sold</button><button data-tab="rented">Just rented</button></div></div>'
-      + '<div class="bar" id="pfilters"><div class="srow"><input class="search" id="pq" type="search" enterkeyhint="search" placeholder="Search area or agent" autocomplete="off">'
+      + '<div class="tabs"><button class="on" data-tab="list">Listings</button><button data-tab="sold">Our sales</button><button data-tab="rented">Our rentals</button></div></div>'
+      + '<div class="bar" id="pfilters"><div class="srow"><input class="search" id="pq" type="search" enterkeyhint="search" placeholder="Search area, agent or reference" autocomplete="off">'
       + '<label class="sort"><span class="vh">Sort by</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>'
       + '<select id="psort" aria-label="Sort by">'
       + '<option value="rec">Recommended</option><option value="new">Newest</option><option value="hot">Below market (HOT)</option><option value="over">Needs price cut</option><option value="drop">Price reduced</option><option value="old">Longest listed</option><option value="plo">Lowest price</option><option value="phi">Highest price</option><option value="big">Largest</option><option value="gap">Above market</option>'
@@ -271,7 +273,7 @@
       + '<div id="pmain"></div><div class="sheet" id="psheet"></div>';
     document.body.appendChild(app);
     if (PC) document.body.classList.add('pc');
-    var L = [], SOLD = [], RENTED = [], coldList = [], tab = 'list', filt = 'all', q = '', sortBy = 'rec', lastUpdated = null, shown = [], drawn = 0, BATCH = 15, io = null, sheetHist = false, curRef = null, savedY = 0;
+    var L = [], OURS = [], BOARD = null, coldList = [], tab = 'list', filt = 'all', q = '', sortBy = 'rec', lastUpdated = null, shown = [], drawn = 0, BATCH = 15, io = null, sheetHist = false, curRef = null, savedY = 0;
     var BR = [], brLoaded = false, brLoading = false, branch = 'all', agent = '', localStat = 'Loading…'; // default to All branches so the site is a full-stock search tool (the TV stays Local-only)
     var fBeds = '', fBaths = '', fType = '', fMin = '', fMax = '', fSzMin = '', fSzMax = ''; // beds / baths / property-type / price / size (sq ft) filters
     var main = document.getElementById('pmain'), sheet = document.getElementById('psheet');
@@ -312,15 +314,20 @@
       document.getElementById('pfilters').style.display = tab === 'list' ? '' : 'none';
       if (io) { io.disconnect(); io = null; }
       if (tab === 'sold' || tab === 'rented'){
-        var rent = tab === 'rented', groups = rent ? RENTED : SOLD;
-        main.innerHTML = groups.length ? '<div class="sold">' + groups.map(function(a){
-          return '<div class="a"><h3>' + e(a.area) + (a.ptype ? ' <small>· ' + e(plural(a.ptype)) + '</small>' : '') + '</h3>' + a.items.map(function(t){
-            var what = [t.type, t.beds ? t.beds + ' bed' : '', t.size ? n0(t.size) + ' sq ft' : ''].filter(Boolean).join(' · ');
-            var d = new Date(t.date + 'T00:00:00+04:00').toLocaleDateString('en-GB', {day:'numeric', month:'short'});
-            return '<div class="t"><b>' + e(t.place || a.area) + '</b><em>' + aed(t.price) + (rent ? rentTerm(t) : '') + '</em><i>' + e(what) + '</i>'
-              + '<u>' + (rent && t.status ? e(t.status) + ' · ' : '') + d + '</u></div>';
-          }).join('') + '</div>';
-        }).join('') + '</div>' : '<div class="empty">' + (rent ? 'No recent rentals yet.' : 'No recent sales yet.') + '</div>';
+        // our own deals from the LOCAL PIPELINE sheet, with the listing's photos (pipeline.json)
+        var rent = tab === 'rented', list = OURS.filter(function(d){ return d.kind === (rent ? 'rented' : 'sold'); });
+        var fmtD = function(d){ return d ? new Date(d + 'T00:00:00+04:00').toLocaleDateString('en-GB', {day:'numeric', month:'short'}) : ''; };
+        main.innerHTML = (BOARD ? '<div class="ourbd">' + e(BOARD.month) + ' so far · <b>' + BOARD.deals + '</b> ' + (BOARD.deals === 1 ? 'deal' : 'deals')
+            + (BOARD.sales.n ? ' · ' + BOARD.sales.n + ' sold, ' + aed(BOARD.sales.value) : '') + (BOARD.leases.n ? ' · ' + BOARD.leases.n + ' rented, ' + aed(BOARD.leases.value) : '') + '</div>' : '')
+          + (list.length ? '<div class="ours">' + list.map(function(d){
+            var what = [d.beds === 0 ? 'Studio' : d.beds ? d.beds + ' bed' : '', d.ptype, d.size ? n0(d.size) + ' sq ft' : ''].filter(Boolean).join(' · ');
+            var who = (d.agents || []).map(function(a){ return a.name; }).join(' & ');
+            return '<a class="od" href="' + e(brochureLink(d.ref, (d.agents[0] || {}).name || '')) + '" target="_blank" rel="noopener">'
+              + '<img src="' + e(d.imgs[0]) + '" alt="" loading="lazy">'
+              + '<div><b>' + e(d.bld || d.area) + '</b><i>' + e(d.area) + (what ? ' · ' + e(what) : '') + '</i>'
+              + '<em>' + (d.price ? aed(d.price) + (rent ? ' <small>/ yr</small>' : '') : '') + '</em>'
+              + '<u>' + (rent ? 'Rented by ' : 'Sold by ') + e(who) + ' · ' + fmtD(d.date) + '</u></div></a>';
+          }).join('') + '</div>' : '<div class="empty">' + (rent ? 'No rentals in the pipeline yet.' : 'No sales in the pipeline yet.') + '</div>');
         return;
       }
       // branch stock loads lazily the first time a non-Local branch, All, or an agent search needs it
@@ -837,6 +844,15 @@
     document.getElementById('pszmin').addEventListener('input', function(){ fSzMin = this.value.replace(/[^0-9]/g, ''); render(); });
     document.getElementById('pszmax').addEventListener('input', function(){ fSzMax = this.value.replace(/[^0-9]/g, ''); render(); });
     var pending = false, loading = 0;
+    // our deals (LOCAL PIPELINE sheet) for the Our sales / Our rentals tabs
+    function loadOurs(){
+      fetch('pipeline.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+        if (!d) return;
+        OURS = (d.deals || []).filter(function(x){ return x.imgs && x.imgs.length; }); BOARD = d.board || null;
+        if (tab !== 'list' && !sheet.classList.contains('open')) render();
+      }).catch(function(){});
+    }
+    loadOurs(); setInterval(loadOurs, 10 * 60000);
     function loadPhone(){
       if (loading && Date.now() - loading < 30000) return; // one request at a time, but never get stuck on a hung one
       loading = Date.now();
@@ -847,7 +863,6 @@
         if (!d || !Array.isArray(d.listings)) throw new Error('bad data');
         if (d.updated && d.updated === lastUpdated) return; // nothing new: keep the page as it is
         lastUpdated = d.updated;
-        SOLD = d.sold || []; RENTED = d.rented || [];
         L = (d.listings || []).map(function(x){ x.since = Date.parse(x.since || 0) || 0; x.isNew = x.since && (Date.now() - x.since) < 7*864e5; return setFlags(x); })
           .filter(function(x){ return x.imgs && x.imgs.length; })
           .sort(function(a,b){ var pa = a.level === 'premium' ? 2 : a.level === 'featured' ? 1 : 0, pb = b.level === 'premium' ? 2 : b.level === 'featured' ? 1 : 0; return (b.isNew - a.isNew) || (pb - pa) || (b.since - a.since); });
@@ -1055,20 +1070,19 @@ var css = TOKENS
   function isNew(t){ return t && (Date.now() - t) < NEW_DAYS*864e5; }
 
   // ---------- data (data.json is refreshed from Property Finder every 10 minutes) ----------
-  var status = {err:[]}, soldAreas = [], soldIdx = 0, rentedAreas = [], rentedIdx = 0, SOLD_EVERY = 8;
-  var DEALS = [], dealIdx = 0, DEAL_EVERY = 6; // latest Local Division closed deals → "deal closed" celebration slide
+  var status = {err:[]}, SOLD_EVERY = 8, DEAL_EVERY = 6;
+  var BOARD = null, BOARD_EVERY = 12;   // monthly scoreboard from the LOCAL PIPELINE sheet
+  var AGED_EVERY = 16, AGED_DAYS = 90;  // per-agent nudge: listings live 90+ days with no recent price cut
   var dataStamp = null; // data.json's "updated" time; the slideshow only rebuilds when it changes
   // our own deals from the LOCAL PIPELINE sheet (pipeline.json): replaces the Property Finder sold/rented and claimed-deal slides
   var PIPE = [], pipeIdx = 0;
-  function loadPipe(){ return fetch('pipeline.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d && d.deals) PIPE = d.deals.filter(function(x){ return x.imgs && x.imgs.length; }); }).catch(function(){}); }
+  function loadPipe(){ return fetch('pipeline.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d && d.deals) PIPE = d.deals.filter(function(x){ return x.imgs && x.imgs.length; }); if (d) BOARD = d.board || null; }).catch(function(){}); }
   function ourSlide(key){ var d = PIPE[pipeIdx % PIPE.length]; pipeIdx++; return {kind:'ours', key:'ours:' + key, d:d}; }
-  function loadDeals(){ return fetch('deals.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d && d.deals) DEALS = d.deals; }).catch(function(){}); }
   function load(){
     return fetch('data.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ if (!r.ok) throw new Error('data ' + r.status); return r.json(); })
       .then(function(d){
         if (d.updated && d.updated === dataStamp) return null; // nothing new
         dataStamp = d.updated || String(Date.now());
-        soldAreas = d.sold || []; rentedAreas = d.rented || [];
         return (d.listings || []).map(function(x){
           x.key = x.ref; x.since = Date.parse(x.since || 0) || 0; x.isNew = isNew(x.since); return setFlags(x);
         }).filter(function(x){ return x.imgs && x.imgs.length; });
@@ -1109,14 +1123,11 @@ var css = TOKENS
       // a "deal closed" celebration every few slides — but only when there are no inactive-agent slides to pair with
       // (when there are, each deal follows a "needs to be more active" slide instead; see below)
       if (PIPE.length && !coldAgents.length && n % DEAL_EVERY === 0) out.push(ourSlide('d' + n));
-      else if (!PIPE.length && DEALS.length && !coldAgents.length && n % DEAL_EVERY === 0){ out.push({kind:'deal', key:'deal:' + n, d: DEALS[dealIdx % DEALS.length]}); dealIdx++; }
       // the price comparison now shows on the listing slide itself; the market report (just sold / rented) stays its own slide
       // every few slides a market-activity slide, alternating just sold / just rented
       if (PIPE.length && n % SOLD_EVERY === 0) out.push(ourSlide('s' + n));
-      else if ((soldAreas.length || rentedAreas.length) && n % SOLD_EVERY === 0){
-        var rentTurn = rentedAreas.length && (!soldAreas.length || (n / SOLD_EVERY) % 2 === 0);
-        out.push({kind: rentTurn ? 'rented' : 'sold', key: (rentTurn ? 'rented:' : 'sold:') + n});
-      }
+      if (BOARD && BOARD.deals && n % BOARD_EVERY === 0) out.push({kind:'board', key:'board:' + n});
+      if (n % AGED_EVERY === 0 && agedByAgent().length) out.push({kind:'aged', key:'aged:' + n});
     });
     // the "needs to be more active" slide recurs about once a minute, and a "deal closed" celebration
     // follows every one of them (cycling through the latest deals) — the win right after the nudge
@@ -1124,7 +1135,6 @@ var css = TOKENS
       var addCold = function(key){
         withCold.push({kind:'cold', key:key});
         if (PIPE.length) withCold.push(ourSlide('c' + key));
-        else if (DEALS.length){ withCold.push({kind:'deal', key:'deal:' + key, d: DEALS[dealIdx % DEALS.length]}); dealIdx++; }
       };
       var withCold = [], c = 0;
       addCold('cold:0');
@@ -1272,28 +1282,6 @@ var css = TOKENS
     $('tvref').textContent = x.ref;
     startBar();
   }
-  // "Just sold" and "Just rented" slides share one layout; a rental's price is its contract amount
-  function rentTermTv(t){ return !t.months || (t.months >= 11 && t.months <= 13) ? '<small> / yr</small>' : '<small> · ' + t.months + '-month</small>'; }
-  function showSold(rent){
-    var groups = rent ? rentedAreas : soldAreas;
-    if (!groups.length){ return rent ? showSold(false) : show(); }
-    var a = rent ? groups[rentedIdx++ % groups.length] : groups[soldIdx++ % groups.length];
-    var mine = all.filter(function(x){ return x.area === a.area; }).map(function(x){ return x.imgs[0]; }).filter(Boolean);
-    if (!mine.length) mine = all.slice(0,4).map(function(x){ return x.imgs[0]; });
-    var top = a.items.slice(0,4).sort(function(p,q){ return q.price - p.price; })[0]; // highlight one of the rows shown
-    photosLeft(mine, rent ? 'Just rented in' : 'Just sold in', a.area, top ? top.type + (rent ? ' rented for ' : ' sold for ') + money(top.price) + (rent && (!top.months || top.months >= 11) ? ' a year' : '') : '');
-    $('tvtags').innerHTML = '<div class="tg Sold">' + (rent ? 'Just rented' : 'Just sold') + '</div>';
-    $('tvag').innerHTML = ''; $('tvag').style.display = 'none';
-    var fmt = function(d){ return new Date(d + 'T00:00:00+04:00').toLocaleDateString('en-GB', {day:'numeric', month:'short'}); };
-    $('tvbd').innerHTML = '<div class="loc fd">' + esc(a.area) + '</div><div class="sold fd"><h3>' + (rent ? 'Latest rentals' : 'Latest sales') + (a.ptype ? ' · ' + esc(/s$/i.test(a.ptype) ? a.ptype : a.ptype + 's') : '') + '</h3>'
-      + a.items.slice(0,4).map(function(t){
-          var what = [t.type, t.beds ? t.beds + ' BR' : '', t.size ? num(t.size) + ' sq ft' : ''].filter(Boolean).join(' · ');
-          return '<div class="srow' + (t === top ? ' top' : '') + '"><b>' + esc(t.place || a.area) + '</b><em>' + money(t.price) + (rent ? rentTermTv(t) : '') + '</em><i>' + esc(what) + '</i>'
-            + '<u>' + (rent && t.status ? esc(t.status) + ' · ' : '') + fmt(t.date) + '</u></div>';
-        }).join('') + '</div>';
-    $('tvref').textContent = '';
-    startBar();
-  }
   function makeConfetti(){
     var wrap = document.createElement('div'); wrap.className = 'confetti';
     var cols = ['#A97A50','#D9B9A0','#7BA0B2','#2C537A','#EDE8E4','#C9A227','#B9894F'];
@@ -1305,63 +1293,51 @@ var css = TOKENS
     }
     wrap.innerHTML = html; return wrap;
   }
-  // "Deal closed" celebration for a Local Division agent's latest closed deal.
-  // With photos of the same building: two-pane (photos left, congrats right). Without: full-screen text.
-  function showDeal(d){
-    var ph = $('tvph');
-    var oldcf = tv.querySelector('.confetti'); if (oldcf) oldcf.remove();
-    tv.appendChild(makeConfetti()); // confetti rain for the celebration
-    imgs.forEach(function(el){ el.remove(); }); imgs = []; clearInterval(photoTimer);
-    [].forEach.call(ph.querySelectorAll('.grid,.spot,.dealtx'), function(el){ el.remove(); });
-    var ini = (d.agent || '').split(/\s+/).filter(Boolean).map(function(w){ return w[0]; }).slice(0,2).join('').toUpperCase();
-    var place = d.tower || d.community || 'Dubai';
-    var bed = d.beds && /studio/i.test(String(d.beds)) ? 'Studio' : (d.beds ? d.beds + ' BR' : '');
-    var sub = [(d.community && d.community !== place) ? d.community : '', bed, d.ptype].filter(Boolean).join(' · ');
-    var big = d.price >= 1e6 ? (d.price / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M' : num(d.price);
-    var verb = d.type === 'Sale' ? 'Sold for' : 'Leased for';
-    var per = d.type === 'Sale' ? '' : '<small> / year</small>';
-    var when = d.date ? new Date(d.date + 'T00:00:00+04:00').toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'}) : '';
-    var tx = (d.tx || []);
-    var fmtTx = function(dt){ return new Date(dt + 'T00:00:00+04:00').toLocaleDateString('en-GB', {day:'numeric', month:'short'}); };
-    if (tx.length){
-      // two-pane: recent community transactions on the left, congratulations panel on the right (no property photos)
-      tv.classList.remove('deal'); tv.classList.add('dealp'); $('tvag').style.display = '';
-      $('tvdots').innerHTML = '';
-      var rent = d.type !== 'Sale';
-      var rows = tx.slice(0,5).map(function(t){
-        var what = [t.ptype, (t.beds === 0 ? 'Studio' : (t.beds ? t.beds + ' BR' : '')), (t.size ? num(t.size) + ' sq ft' : '')].filter(Boolean).join(' · ');
-        var term = rent ? (!t.months || (t.months >= 11 && t.months <= 13) ? '<small>/yr</small>' : '<small> · ' + t.months + 'mo</small>') : '';
-        return '<div class="txrow"><b>' + esc(t.place || d.community) + '</b><em>' + money(t.price) + term + '</em><i>' + esc(what) + '</i><u>' + fmtTx(t.date) + '</u></div>';
-      }).join('');
-      var txEl = document.createElement('div'); txEl.className = 'dealtx fd';
-      txEl.innerHTML = '<div class="txhead"><span>' + (rent ? 'Recent rentals in' : 'Recent sales in') + '</span><h3>' + esc(d.community || place) + '</h3></div><div class="txlist">' + rows + '</div><div class="txnote">Dubai Land Department · last transactions</div>';
-      ph.insertBefore(txEl, $('tvtags'));
-      $('tvtags').innerHTML = '<div class="tg Deal">🎉 Deal closed</div>';
-      var av = d.photo ? '<img class="av" src="' + esc(d.photo) + '" alt="">' : '<div class="av ini">' + esc(ini) + '</div>';
-      $('tvag').innerHTML = av + '<div class="fd"><span>Deal closed by</span><b>' + esc(d.agent) + '</b></div>';
-      var avi = tv.querySelector('#tvag img.av'); if (avi) avi.onerror = function(){ avi.outerHTML = '<div class="av ini">' + esc(ini) + '</div>'; };
-      $('tvbd').innerHTML = '<div class="congrat fd">Congratulations ' + esc((d.agent || '').split(/\s+/)[0]) + '!</div>'
-        + '<div class="loc fd">' + esc(place) + '</div>'
-        + (sub ? '<div class="sub fd">' + esc(sub) + '</div>' : '')
-        + '<div class="dealpr fd" style="animation-delay:.15s"><span>' + verb + '</span><b><i>AED</i> ' + big + per + '</b></div>'
-        + '<div class="dwhen fd" style="animation-delay:.2s">' + (when ? 'Closed ' + when + ' · ' : '') + 'Local Division</div>';
-      $('tvref').textContent = '';
-      startBar();
-    } else {
-      // no photos found: full-screen text celebration
-      tv.classList.remove('dealp'); tv.classList.add('deal');
-      $('tvdots').innerHTML = ''; $('tvtags').innerHTML = ''; $('tvag').innerHTML = ''; $('tvag').style.display = 'none'; $('tvref').textContent = '';
-      var pic = d.photo ? '<span class="dav"><img src="' + esc(d.photo) + '" alt="" onerror="this.parentNode.textContent=&#39;' + esc(ini) + '&#39;"></span>' : '<span class="dav">' + esc(ini) + '</span>';
-      $('tvbd').innerHTML = '<div class="dealtv fd">'
-        + '<div class="deyebrow">◆ ◆ ◆&nbsp;&nbsp;Deal closed&nbsp;&nbsp;◆ ◆ ◆</div>'
-        + '<div class="dhero">' + pic + '<div class="dwho"><span>Congratulations</span><b>' + esc(d.agent) + '</b></div></div>'
-        + '<div class="dplace">' + esc(place) + '</div>'
-        + (sub ? '<div class="dsub">' + esc(sub) + '</div>' : '')
-        + '<div class="dval"><span>' + verb + '</span><b><i>AED</i> ' + big + per + '</b></div>'
-        + '<div class="dwhen">' + (when ? 'Closed ' + when + ' · ' : '') + 'Local Division</div>'
-        + '</div>';
-      startBar();
-    }
+  // ---- monthly scoreboard (LOCAL PIPELINE sheet): deals, value and the agents on most deals — no fees ----
+  function short(p){ return p >= 1e6 ? (p / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : p >= 1e3 ? Math.round(p / 1e3) + 'k' : String(p || 0); }
+  function showBoard(){
+    var b = BOARD;
+    var pics = PIPE.map(function(d){ return d.imgs[0]; }).filter(Boolean);
+    if (!pics.length) pics = all.slice(0, 4).map(function(x){ return x.imgs[0]; });
+    photosLeft(pics, b.month + ' so far', b.deals + (b.deals === 1 ? ' deal' : ' deals'),
+      [b.sales.n ? b.sales.n + ' sold · AED ' + short(b.sales.value) : '', b.leases.n ? b.leases.n + ' rented · AED ' + short(b.leases.value) : ''].filter(Boolean).join('  |  '));
+    $('tvtags').innerHTML = '<div class="tg Deal">Scoreboard</div>';
+    $('tvag').innerHTML = ''; $('tvag').style.display = 'none';
+    var top = (b.top || []).slice(0, 5), max = top.length ? top[0].n : 1;
+    $('tvbd').innerHTML = '<div class="areas fd"><h3>Most deals this month</h3>'
+      + (top.length ? top.map(function(a){ return '<div class="arow"><b>' + esc(a.name) + '</b><em>' + a.n + '</em><div class="tr"><i data-w="' + Math.round(a.n / max * 100) + '"></i></div></div>'; }).join('')
+        : '<div class="pt">The first deal of the month is still to come</div>')
+      + (b.prev ? '<div class="pt" style="margin-top:2cqh">' + esc(b.prev.month) + ': ' + b.prev.deals + ' deals · AED ' + short(b.prev.value) + '</div>' : '')
+      + '</div>';
+    setTimeout(function(){ [].forEach.call(tv.querySelectorAll('.tr i'), function(i){ i.style.width = i.dataset.w + '%'; }); }, 300);
+    $('tvref').textContent = 'Source: LOCAL PIPELINE';
+    startBar();
+  }
+  // ---- aged stock: per agent, listings live 90+ days with no price cut in the last 14 days ----
+  function agedByAgent(){
+    var m = {};
+    all.forEach(function(x){
+      if (x.dLive == null || x.dLive < AGED_DAYS || x.drop || !x.agent) return;
+      var a = m[x.agent] || (m[x.agent] = {name: x.agent, n: 0, oldest: 0, imgs: []});
+      a.n++; a.oldest = Math.max(a.oldest, x.dLive); if (x.imgs[0]) a.imgs.push(x.imgs[0]);
+    });
+    return Object.keys(m).map(function(k){ return m[k]; }).sort(function(p, q){ return q.n - p.n || q.oldest - p.oldest; });
+  }
+  function showAged(){
+    var list = agedByAgent();
+    if (!list.length) return show();
+    var total = list.reduce(function(t, a){ return t + a.n; }, 0);
+    var pics = [].concat.apply([], list.map(function(a){ return a.imgs; }));
+    photosLeft(pics, 'Time to refresh', total + (total === 1 ? ' listing' : ' listings'), 'live ' + AGED_DAYS + '+ days with no recent price cut');
+    $('tvtags').innerHTML = '<div class="tg Mkt">Aged stock</div>';
+    $('tvag').innerHTML = ''; $('tvag').style.display = 'none';
+    var top = list.slice(0, 6), max = top[0].n;
+    $('tvbd').innerHTML = '<div class="areas fd"><h3>Review price or refresh</h3>'
+      + top.map(function(a){ return '<div class="arow"><b>' + esc(a.name) + '</b><em>' + a.n + '</em><div class="tr"><i data-w="' + Math.round(a.n / max * 100) + '"></i></div></div>'; }).join('')
+      + '<div class="pt" style="margin-top:2cqh">Oldest: ' + top[0].oldest + ' days live</div></div>';
+    setTimeout(function(){ [].forEach.call(tv.querySelectorAll('.tr i'), function(i){ i.style.width = i.dataset.w + '%'; }); }, 300);
+    $('tvref').textContent = '';
+    startBar();
   }
   // "Just sold / Just rented by us": the listing's own photos (Engage), the deal from the LOCAL PIPELINE sheet
   function showOurs(d){
@@ -1410,8 +1386,8 @@ var css = TOKENS
     var cf = tv.querySelector('.confetti'); if (cf) cf.remove(); // clear celebration confetti
     if (x.kind === 'cold'){ showCold(); return; }
     if (x.kind === 'comp'){ showComp(x.of); return; }
-    if (x.kind === 'sold' || x.kind === 'rented'){ showSold(x.kind === 'rented'); return; }
-    if (x.kind === 'deal'){ showDeal(x.d); return; }
+    if (x.kind === 'board'){ showBoard(); return; }
+    if (x.kind === 'aged'){ showAged(); return; }
     if (x.kind === 'ours'){ showOurs(x.d); return; }
     imgs = x.imgs.map(function(u){ var el = new Image(); el.onerror = function(){ el.dataset.bad = 1; }; el.src = u; ph.insertBefore(el, $('tvtags')); return el; });
     var dots = $('tvdots'); dots.innerHTML = x.imgs.map(function(){ return '<i></i>'; }).join('');
@@ -1463,297 +1439,11 @@ var css = TOKENS
     });
   }
   function clock(){ $('tvclock').textContent = new Date().toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit', timeZone:'Asia/Dubai'}); }
-  Promise.all([loadDeals(), loadPipe()]).then(function(){ refresh(); });
+  loadPipe().then(function(){ refresh(); });
   setInterval(loadPipe, 10 * 60000); // new deals join at the next queue rebuild (new listing data or a new round) setInterval(refresh, REFRESH_MIN * 60000); // deals ready before the first queue is built
-  setInterval(loadDeals, 30 * 60000); // deals change slowly
   clock(); setInterval(clock, 15000);
   tv.addEventListener('click', function(){ var el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen(); });
   setTimeout(function(){ location.reload(); }, 6*3600000);
   document.addEventListener('keydown', function(e){ if (e.key === 'Enter' || e.key === 'f'){ var el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen(); } });
-
-  // ===================== Listing Price Estimator (?view=estimate) =====================
-  function estimator(){
-    var ST = document.createElement('style');
-    ST.textContent =
-      ":root{--slate:#1F343F;--denim:#2C537A;--powder:#7BA0B2;--sand:#D9B9A0;--gold:#A97A50;--mist:#EDE8E4;--paper:#F9F9F9;--line:#DADADA;--muted:rgba(31,52,64,.62);--ok:#2e7d52;--warn:#b5852f;--low:#b5543f}"
-      + "*{box-sizing:border-box;margin:0;padding:0}"
-      + "body{background:var(--mist);color:var(--slate);font-family:'Poppins','Segoe UI',system-ui,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}"
-      + ".wrap{max-width:860px;margin:0 auto;padding:20px 16px 60px}"
-      + ".bk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);text-decoration:none;margin-bottom:12px}.bk:hover{color:var(--denim)}"
-      + ".brandbar{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:4px}.brand{font-weight:600;color:var(--slate)}.est1{font-size:11px;text-transform:uppercase;letter-spacing:.18em;color:var(--muted)}"
-      + "h1{font-family:Georgia,serif;font-weight:400;font-size:28px;line-height:1.1;margin:.1em 0;color:var(--slate)}"
-      + ".sub{color:var(--muted);font-size:14px;margin-bottom:16px}"
-      + ".card{background:#fff;border:1px solid rgba(31,52,64,.1);border-radius:14px;padding:18px;margin-bottom:16px}"
-      + ".seg{display:inline-flex;background:var(--mist);border-radius:10px;padding:4px;gap:4px}.seg button{border:0;background:transparent;padding:8px 18px;border-radius:7px;font:inherit;font-weight:500;color:var(--muted);cursor:pointer}.seg button.on{background:var(--slate);color:#fff}"
-      + ".grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}@media(max-width:560px){.grid{grid-template-columns:1fr}}"
-      + "label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}label.f input,label.f select{font:inherit;font-size:15px;color:var(--slate);padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;width:100%}label.f input:focus,label.f select:focus{outline:2px solid var(--powder);border-color:var(--powder)}"
-      + ".ac{position:relative}.acbox{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:40;background:#fff;border:1px solid rgba(31,52,64,.14);border-radius:12px;box-shadow:0 12px 30px rgba(31,52,64,.16);overflow:hidden;display:none;max-height:300px;overflow-y:auto}.acbox.show{display:block}"
-      + ".acgrp{font-size:10px;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);padding:9px 14px 4px}.acitem{display:flex;align-items:center;gap:11px;padding:9px 14px;cursor:pointer}.acitem:hover,.acitem.hi{background:var(--mist)}"
-      + ".acicon{width:26px;height:26px;border-radius:7px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:rgba(44,83,122,.1);color:var(--denim);font-size:13px}.acitem.com .acicon{background:rgba(169,122,80,.14);color:var(--gold)}"
-      + ".acmain{min-width:0}.acname{font-size:14.5px;color:var(--slate);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acname b{color:var(--denim)}.acsub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.acnone{padding:14px;color:var(--muted);font-size:13px}"
-      + ".tips{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px;align-items:center}.tips .lead{font-size:12px;color:var(--muted)}.qchip{font-size:12.5px;border:1px solid var(--line);background:#fff;color:var(--slate);border-radius:999px;padding:5px 11px;cursor:pointer}.qchip:hover{border-color:var(--powder);background:var(--mist)}"
-      + ".help{margin-top:12px;background:var(--paper);border:1px solid var(--mist);border-radius:10px;padding:11px 13px;font-size:12.5px;color:var(--muted)}.help b{color:var(--slate)}.help ul{margin:6px 0 0;padding-left:18px}.help li{margin:2px 0}"
-      + ".go{margin-top:16px;width:100%;border:0;background:var(--denim);color:#fff;font:inherit;font-weight:600;font-size:16px;padding:14px;border-radius:10px;cursor:pointer}.go:hover{background:#24466a}"
-      + ".result{display:none}.result.show{display:block}.rangewrap{text-align:center;padding:6px 0 2px}.rlabel{font-size:11px;text-transform:uppercase;letter-spacing:.18em;color:var(--gold);font-weight:600}"
-      + ".range{font-family:Georgia,serif;font-size:clamp(26px,5.6vw,42px);color:var(--slate);line-height:1.05;margin:6px 0 2px}.range small{font-size:.42em;color:var(--muted);font-family:'Poppins',sans-serif}.mid{font-size:14px;color:var(--muted)}.mid b{color:var(--slate);font-weight:600}"
-      + ".meta{display:flex;flex-wrap:wrap;gap:8px 10px;justify-content:center;margin-top:12px}.chip{font-size:12px;padding:5px 11px;border-radius:999px;background:var(--mist);color:var(--slate)}.chip.h{background:rgba(46,125,82,.12);color:var(--ok)}.chip.m{background:rgba(181,133,47,.14);color:var(--warn)}.chip.l{background:rgba(181,84,63,.12);color:var(--low)}"
-      + ".note{font-size:13px;color:var(--muted);margin-top:12px;padding-top:10px;border-top:1px solid var(--mist)}.basis{font-size:13px;color:var(--slate);margin-top:10px}.basis b{font-weight:600}"
-      + ".infoline{font-size:13px;color:var(--warn);background:rgba(181,133,47,.1);border-radius:9px;padding:9px 12px;margin-bottom:8px}"
-      + ".warn{font-size:13px;color:var(--warn);background:rgba(181,133,47,.12);border:1px solid rgba(181,133,47,.35);border-radius:9px;padding:9px 12px;margin-top:10px}.warn b{font-weight:600}"
-      + ".hint{font-size:12px;color:var(--muted);margin-top:8px}"
-      + ".disc{font-size:12px;color:var(--muted);background:#fff;border:1px dashed rgba(31,52,64,.25);border-radius:10px;padding:12px 14px}.disc b{color:var(--slate)}"
-      + ".txwrap{margin-top:14px;padding-top:12px;border-top:1px solid var(--mist)}.txtitle{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:600;margin-bottom:8px}"
-      + ".txtbl{width:100%;border-collapse:collapse;font-size:13px}.txtbl th{text-align:left;font-weight:600;text-transform:uppercase;letter-spacing:.05em;font-size:10px;color:var(--muted);padding:5px 8px;border-bottom:1px solid var(--line)}.txtbl td{padding:7px 8px;border-bottom:1px solid var(--mist);color:var(--slate)}.txtbl td.r,.txtbl th.r{text-align:right}"
-      + ".txfoot{font-size:11.5px;color:var(--muted);margin-top:9px}";
-    document.head.appendChild(ST);
-    document.title = 'Listing Price Estimator · Local Division';
-
-    var wrap = document.createElement('div'); wrap.className = 'wrap';
-    wrap.innerHTML =
-      '<a class="bk" href="?view=pc">← Back to stock</a>'
-      + '<div class="brandbar"><span class="brand">better<b>homes</b> · Local Division</span><span class="est1">Internal tool</span></div>'
-      + '<h1>Listing Price Estimator</h1>'
-      + '<div class="sub">Find the building, enter the property, get a suggested list range from registered DLD transactions.</div>'
-      + '<div class="card">'
-      + '<div class="seg" id="deal"><button data-d="sale" class="on">For sale</button><button data-d="rent">For rent</button></div>'
-      + '<div class="grid">'
-      + '<div class="ac" style="grid-column:1/-1"><label class="f">Building or community<input id="bldg" autocomplete="off" placeholder="Start typing… e.g. yansoon, marina, downtown"></label><div class="acbox" id="acbox"></div></div>'
-      + '<label class="f">Type<select id="type"><option value="apartment">Apartment</option><option value="villa">Villa / townhouse</option><option value="land">Land / plot</option></select></label>'
-      + '<label class="f">Bedrooms<select id="beds"><option value="0">Studio</option><option value="1" selected>1 bed</option><option value="2">2 bed</option><option value="3">3 bed</option><option value="4">4+ bed</option></select></label>'
-      + '<label class="f" style="grid-column:1/-1">Size (sq ft, built-up)<input id="size" type="number" inputmode="numeric" placeholder="e.g. 785"></label>'
-      + '</div>'
-      + '<div class="tips"><span class="lead">Quick picks:</span><button class="qchip" data-q="Burj Khalifa">Burj Khalifa</button><button class="qchip" data-q="Marina Gate">Marina Gate</button><button class="qchip" data-q="Downtown Dubai">Downtown Dubai</button></div>'
-      + '<div class="help"><b>Search faster:</b><ul><li>Type the <b>tower name</b> for apartments — "yansoon", "marina gate". Partial words work.</li><li>Type the <b>community</b> for villas, land or plots — "Al Khawaneej", "The Springs".</li><li>Always <b>pick from the list</b> so we match the exact DLD records.</li></ul></div>'
-      + '<button class="go" id="go">Estimate list price</button>'
-      + '</div>'
-      + '<div class="card result" id="result"></div>'
-      + '<div class="disc"><b>Internal pricing guidance — not a formal valuation.</b> Median price per sq ft from registered DLD sale and Ejari rental transactions, applied to the size entered. Doesn’t account for floor, view, upgrades or furnishing — apply your judgement. Not a Taqeem/RICS valuation.</div>';
-    document.body.appendChild(wrap);
-
-    var INDEX = null, LOCS = [], deal = 'sale', selected = null;
-    var $ = function(id){ return document.getElementById(id); };
-
-    Promise.all([
-      fetch('locations.json?v=' + Date.now()).then(function(r){ return r.json(); }).catch(function(){ return { locs: [] }; }),
-      fetch('price-index.json?v=' + Date.now()).then(function(r){ return r.json(); }).catch(function(){ return { communities:{}, buildings:{} }; })
-    ]).then(function(res){
-      LOCS = res[0].locs || []; INDEX = res[1];
-      if (!LOCS.length) $('bldg').placeholder = 'Data loading failed — refresh';
-    });
-
-    function esc(s){ return String(s).replace(/[&<>]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
-    function mark(name, q){ if (!q) return esc(name); var i = name.toLowerCase().indexOf(q.toLowerCase()); if (i<0) return esc(name); return esc(name.slice(0,i)) + '<b>' + esc(name.slice(i,i+q.length)) + '</b>' + esc(name.slice(i+q.length)); }
-    function subtitleOf(l){ return l.a || (l.k === 'c' ? 'Dubai · community' : ((l.c && l.c !== l.n ? l.c : 'Dubai') + ' · building')); }
-    function matches(l, toks){ var hay = (l.n + ' ' + subtitleOf(l)).toLowerCase(); return toks.every(function(t){ return hay.indexOf(t) >= 0; }); }
-
-    var box = $('acbox'), inp = $('bldg'), hi = -1, shown = [];
-    function renderAc(q){
-      var toks = q.toLowerCase().split(/\s+/).filter(Boolean);
-      var list = toks.length ? LOCS.filter(function(l){ return matches(l, toks); }) : LOCS.slice(0, 8);
-      list.sort(function(a, b){
-        var sa = a.n.toLowerCase().indexOf(toks[0]||'') === 0 ? 0 : 1, sb = b.n.toLowerCase().indexOf(toks[0]||'') === 0 ? 0 : 1;
-        if (sa !== sb) return sa - sb;
-        if (a.k !== b.k) return a.k === 'b' ? -1 : 1;
-        return a.n.localeCompare(b.n);
-      });
-      shown = list.slice(0, 12); hi = -1;
-      if (!shown.length){ box.innerHTML = '<div class="acnone">No match. Try the community name, or a shorter term.</div>'; box.classList.add('show'); return; }
-      var html = '', lastK = '';
-      shown.forEach(function(l, idx){
-        var kl = l.k === 'b' ? 'Buildings' : 'Communities';
-        if (kl !== lastK){ html += '<div class="acgrp">' + kl + '</div>'; lastK = kl; }
-        html += '<div class="acitem ' + (l.k==='b'?'bld':'com') + '" data-i="' + idx + '"><span class="acicon">' + (l.k==='b'?'▣':'◇') + '</span><span class="acmain"><div class="acname">' + mark(l.n, toks[0]||'') + '</div><div class="acsub">' + esc(subtitleOf(l)) + '</div></span></div>';
-      });
-      box.innerHTML = html; box.classList.add('show');
-    }
-    function choose(l){ selected = l; inp.value = l.n; box.classList.remove('show'); }
-    function paint(){ [].forEach.call(box.querySelectorAll('.acitem'), function(el, i){ el.classList.toggle('hi', i === hi); if (i === hi) el.scrollIntoView({ block:'nearest' }); }); }
-    inp.addEventListener('input', function(){ selected = null; renderAc(this.value); });
-    inp.addEventListener('focus', function(){ renderAc(this.value); });
-    box.addEventListener('mousedown', function(e){ var it = e.target.closest('.acitem'); if (it){ e.preventDefault(); choose(shown[+it.dataset.i]); } });
-    inp.addEventListener('keydown', function(e){
-      if (!box.classList.contains('show')) return;
-      if (e.key === 'ArrowDown'){ e.preventDefault(); hi = Math.min(hi+1, shown.length-1); paint(); }
-      else if (e.key === 'ArrowUp'){ e.preventDefault(); hi = Math.max(hi-1, 0); paint(); }
-      else if (e.key === 'Enter'){ if (hi>=0){ e.preventDefault(); choose(shown[hi]); } }
-      else if (e.key === 'Escape'){ box.classList.remove('show'); }
-    });
-    document.addEventListener('click', function(e){ if (!e.target.closest('.ac')) box.classList.remove('show'); });
-    [].forEach.call(document.querySelectorAll('.qchip'), function(c){ c.addEventListener('click', function(){ inp.value = c.dataset.q; inp.focus(); selected = null; renderAc(c.dataset.q); }); });
-
-    $('deal').addEventListener('click', function(e){ var b = e.target.closest('button'); if (!b) return; deal = b.dataset.d; [].forEach.call(this.children, function(x){ x.classList.toggle('on', x === b); }); });
-    $('type').addEventListener('change', function(){ var land = this.value === 'land'; $('beds').disabled = land; $('beds').style.opacity = land ? '.5' : '1'; });
-
-    function bandOf(){ if ($('type').value === 'land') return 'na'; return $('beds').value; }
-    function bandLabel(k){ return k === '0' ? 'Studio' : k === '4' ? '4+ bed' : k === 'na' ? 'all types' : k + ' bed'; }
-    function aed(n){ return 'AED ' + Math.round(n).toLocaleString('en-US'); }
-    function kk(n){ return Math.round(n/1000).toLocaleString('en-US') + 'k'; }
-    function fmtDate(d){ if (!d) return ''; var p = d.split('-'); return p.length===3 ? (['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+p[1]] + ' ' + p[0]) : d; }
-
-    function resolve(loc, ty, bandKey){
-      var B = INDEX.buildings, C = INDEX.communities;
-      var bld = loc.k === 'b' ? B[loc.s] : null, comm = null;
-      if (loc.k === 'c') comm = C[loc.s];
-      else { var cn = loc.c || (loc.a || '').replace(/ · [a-z]+$/, ''); for (var k in C){ if (C[k].name === cn){ comm = C[k]; break; } } }
-      // index shape: sum[deal][type][band]; fall back within the chosen type only (don't mix villas with apartments)
-      function cell(sum, key){ if (!sum || !sum[deal] || !sum[deal][ty]) return null; return sum[deal][ty][key] || null; }
-      function latest(sum){ return (sum && sum[deal] && sum[deal][ty]) ? sum[deal][ty].latest : ''; }
-      var realBed = bandKey !== 'all' && bandKey !== 'na';
-      var ordered = [];
-      if (realBed){
-        // SAME bedroom count only — building then community — before ANY bed-mixing. A 1-bed is never priced off a 2-bed.
-        if (bld)  ordered.push({ v: cell(bld, bandKey),  scope: loc.n,                     band: bandKey, latest: latest(bld),  min: 3, src: bld,  sameBed: true });
-        if (comm) ordered.push({ v: cell(comm, bandKey), scope: comm.name + ' (community)', band: bandKey, latest: latest(comm), min: 5, src: comm, sameBed: true });
-        if (bld)  ordered.push({ v: cell(bld, bandKey),  scope: loc.n,                     band: bandKey, latest: latest(bld),  min: 1, src: bld,  sameBed: true });
-        if (comm) ordered.push({ v: cell(comm, bandKey), scope: comm.name + ' (community)', band: bandKey, latest: latest(comm), min: 1, src: comm, sameBed: true });
-        // genuine last resort — no same-bed record anywhere: all bed-types, clearly flagged downstream
-        if (bld)  ordered.push({ v: cell(bld, 'all'),  scope: loc.n,                     band: 'all', latest: latest(bld),  min: 1, src: bld,  sameBed: false });
-        if (comm) ordered.push({ v: cell(comm, 'all'), scope: comm.name + ' (community)', band: 'all', latest: latest(comm), min: 1, src: comm, sameBed: false });
-      } else {
-        var k0 = bandKey === 'na' ? 'na' : 'all';
-        if (bld)  ordered.push({ v: cell(bld, k0),  scope: loc.n,                     band: k0, latest: latest(bld),  min: 1, src: bld,  sameBed: true });
-        if (comm) ordered.push({ v: cell(comm, k0), scope: comm.name + ' (community)', band: k0, latest: latest(comm), min: 1, src: comm, sameBed: true });
-      }
-      ordered = ordered.filter(function(c){ return c.v; });
-      return ordered.find(function(c){ return c.v.n >= c.min; }) || ordered[0] || null;
-    }
-
-    // Strict same-bedroom comparables. When the exact building is thin, fall back to NEARBY buildings in the same
-    // sub-community/cluster (sibling slugs) — which carry unit numbers and are genuinely comparable — before ever
-    // widening to the whole community. A 1-bed in Yansoon 1 is compared to Yansoon/Old Town, not all of Downtown.
-    function comps(loc, pick, ty, band){
-      var Bld = INDEX.buildings, bld = loc.k === 'b' ? Bld[loc.s] : null;
-      var realBed = band !== 'all' && band !== 'na';
-      // drop impossible sizes (some rows come through in sq metres or blank) so they can't poison psf / the comps table
-      function okZ(z){ if (!z || z < 150) return false; return ty === 'land' ? z <= 2000000 : ty === 'villa' ? z <= 40000 : z <= 15000; }
-      var CUT = (function(){ var d = new Date(); d.setMonth(d.getMonth() - 6); return d.toISOString().slice(0,10); })(); // only deals from the last 6 months
-      function pool(src){ if (!src) return []; return ((deal === 'sale' ? src.sx : src.rx) || []).filter(function(r){ return r.t === ty && okZ(r.z) && r.d && r.d >= CUT; }); }
-      function sb(rws){ return realBed ? rws.filter(function(r){ return r.b === band; }) : rws; }
-      function env(rws){ var z = rws.map(function(r){ return r.z; }).filter(Boolean).sort(function(a,b){ return a-b; }); if (!z.length) return null; return { lo: z[0], hi: z[z.length-1], n: z.length }; }
-
-      var bldRows = pool(bld), commRows = pool(pick && pick.src);
-
-      // sibling buildings sharing the deepest slug prefix beyond the community (same sub-community / cluster)
-      var nbAll = [];
-      if (loc.k === 'b'){
-        var segs = loc.s.split('-'), commDepth = 0;
-        for (var cs in INDEX.communities){ if (loc.s === cs || loc.s.indexOf(cs + '-') === 0){ var cd = cs.split('-').length; if (cd > commDepth) commDepth = cd; } }
-        var cands = [];
-        for (var bk in Bld){ if (bk === loc.s) continue; var x = bk.split('-'), i = 0; while (i < x.length && i < segs.length && x[i] === segs[i]) i++; if (i > commDepth) cands.push({ k: bk, d: i }); }
-        cands.sort(function(a,b){ return b.d - a.d; }); // closest first (deepest shared prefix)
-        for (var j = 0; j < cands.length && sb(nbAll).length < 10; j++){ nbAll = nbAll.concat(pool(Bld[cands[j].k])); }
-      }
-
-      // size envelopes per bed-band — building first, then neighbourhood, then community
-      var envSrc = bldRows.length ? bldRows : (nbAll.length ? nbAll : commRows), byBand = {};
-      envSrc.forEach(function(r){ (byBand[r.b] = byBand[r.b] || []).push(r); });
-      var bandEnvs = {}; for (var k in byBand){ bandEnvs[k] = env(byBand[k]); }
-
-      function pack(rows, scopeName, source){ return { rows: rows.slice(0, 8), calcRows: rows, scopeName: scopeName, source: source, specific: source === 'building', realBed: realBed, bandEnvs: bandEnvs, selEnv: bandEnvs[band] || null }; }
-
-      var bsb = sb(bldRows), nb = sb(nbAll), csb = sb(commRows);
-      if (bsb.length >= 3) return pack(bsb, loc.n, 'building');                        // enough of the building's own deals
-      var combined = bsb.concat(nb);                                                   // building's own + nearby cluster
-      if (combined.length >= 3) return pack(combined, loc.n, 'nbhd');                   // (carry unit numbers)
-      if (csb.length >= 3) return pack(csb, (pick && pick.src && pick.src.name) || loc.n, 'community');
-      return pack([], loc.n, 'none');                                                   // not enough reliable data — don't guess
-    }
-
-    // The suggested figure is the AVERAGE of the actual comparable registered transactions (Property Finder / DLD),
-    // size-adjusted to the subject at the market rate — not a synthetic psf x size. Noisy registrations are trimmed.
-    function estFrom(rows, subj){
-      function med(a){ a = a.slice().sort(function(x,y){ return x-y; }); var m = Math.floor(a.length/2); return a.length%2 ? a[m] : (a[m-1]+a[m])/2; }
-      function pct(a,p){ a = a.slice().sort(function(x,y){ return x-y; }); var i = Math.min(a.length-1, Math.max(0, Math.round((a.length-1)*p))); return a[i]; }
-      var cl = (rows || []).filter(function(r){ return r.p > 0 && r.z > 0; });
-      if (cl.length < 3) return null; // price only from real comparable transactions — otherwise say so
-      var pm = med(cl.map(function(r){ return r.p/r.z; }));
-      var clean = cl.filter(function(r){ var q = r.p/r.z; return q >= pm*0.5 && q <= pm*2; }); // drop bulk / short-term / mis-registrations
-      if (clean.length >= 3) cl = clean;
-      var psf = med(cl.map(function(r){ return r.p/r.z; }));
-      var pred = cl.map(function(r){ return r.p + (subj - r.z) * psf; }).filter(function(x){ return x > 0; });
-      var mid = med(pred), lo = pct(pred, 0.25), hi = pct(pred, 0.75);
-      // never let the size-adjustment run outside what comparable units actually transacted for
-      var amts = cl.map(function(r){ return r.p; });
-      var aLo = pct(amts, 0.10), aHi = pct(amts, 0.90);
-      mid = Math.max(aLo*0.9, Math.min(aHi*1.1, mid));
-      if (hi - lo < mid*0.12){ lo = mid*0.94; hi = mid*1.06; }
-      lo = Math.max(lo, mid*0.78, aLo*0.85); hi = Math.min(hi, mid*1.22, aHi*1.15);
-      if (lo > mid) lo = mid; if (hi < mid) hi = mid;
-      return { lo: lo, hi: hi, mid: mid, psf: psf, n: cl.length, method: 'tx' };
-    }
-
-    function run(){
-      var out = $('result'); out.classList.add('show');
-      var size = +$('size').value, bandKey = bandOf(), ty = $('type').value;
-      if (!selected){ out.innerHTML = '<div class="infoline">Pick a building or community from the list first so we match the exact DLD records.</div>'; return; }
-      if (!size || size < 80){ out.innerHTML = '<div class="note">Enter a size in sq ft to get an estimate.</div>'; return; }
-      var pick = resolve(selected, ty, bandKey);
-      if (!pick){ var tyLabel = ty === 'villa' ? 'villa/townhouse' : ty === 'land' ? 'land' : 'apartment'; out.innerHTML = '<div class="infoline">No recent ' + tyLabel + ' ' + deal + ' transactions on record for <b>' + esc(selected.n) + '</b> yet. Try the community, a different type, or a nearby building.</div>'; return; }
-      var cmp = comps(selected, pick, ty, bandKey);
-      // SIZE LOCK: the entered size must match the chosen bed-band's real sizes; otherwise warn and point at the right band.
-      var guard = '';
-      if (cmp.realBed){
-        var se = cmp.selEnv;
-        if (se && (size < se.lo * 0.82 || size > se.hi * 1.18)){
-          var alt = ''; for (var bk in cmp.bandEnvs){ if (bk === bandKey || bk === 'na') continue; var e = cmp.bandEnvs[bk]; if (e && size >= e.lo * 0.9 && size <= e.hi * 1.1){ alt = bandLabel(bk); break; } }
-          guard = '<div class="warn"><b>Check the bedrooms.</b> ' + bandLabel(bandKey) + ' units here run ' + se.lo.toLocaleString() + '–' + se.hi.toLocaleString() + ' sq ft. '
-            + (alt ? ('A ' + size.toLocaleString() + ' sq ft unit here is a <b>' + alt + '</b>.') : ('Your ' + size.toLocaleString() + ' sq ft sits outside that range.')) + '</div>';
-        } else if (se){
-          guard = '<div class="hint">' + bandLabel(bandKey) + ' units here: ' + se.lo.toLocaleString() + '–' + se.hi.toLocaleString() + ' sq ft on record.</div>';
-        }
-      }
-      var est = estFrom(cmp.calcRows, size);
-      var dealw = deal === 'sale' ? 'sales' : 'rentals', bl = bandLabel(bandKey);
-      if (!est){
-        out.innerHTML = guard + '<div class="infoline">Not enough registered ' + bl + ' ' + dealw + ' in the last 6 months for <b>' + esc(selected.n) + '</b> or nearby towers to price this confidently. Try a nearby building, widen to the community, or check live listings.</div>' + (cmp.rows.length ? txTable(cmp, bandKey) : '');
-        return;
-      }
-      var eLo = est.lo, eHi = est.hi, eMid = est.mid, psf = est.psf;
-      var n = est.n, conf = n >= 6 ? ['High','h'] : n >= 3 ? ['Medium','m'] : ['Low','l'];
-      var per = deal === 'rent' ? ' <small>/ year</small>' : '';
-      var latest = cmp.calcRows.reduce(function(m,r){ return r.d > m ? r.d : m; }, '') || pick.latest;
-      var prep = cmp.source === 'nbhd' ? 'near ' : 'in ';
-      var note = cmp.source === 'nbhd'
-        ? esc(selected.n) + ' has few registered ' + bl + ' ' + dealw + ' of its own, so this is based on nearby buildings in the same cluster (listed below). Sanity-check against live listings.'
-        : cmp.source === 'community'
-          ? 'Limited ' + bl + ' data in the exact building, so this widens to ' + esc(cmp.scopeName) + ' (' + bl + ' only). Sanity-check against live listings.'
-          : cmp.source === 'none' ? 'No comparable registered ' + bl + ' ' + dealw + ' on record yet — treat the figure as indicative.' : '';
-      out.innerHTML =
-        '<div class="rangewrap"><div class="rlabel">Suggested ' + (deal==='sale'?'list price':'asking rent') + ' · ' + esc(selected.n) + '</div>'
-        + '<div class="range">' + (deal==='rent' ? kk(eLo) + ' – ' + kk(eHi) : 'AED ' + Math.round(eLo).toLocaleString() + ' – ' + Math.round(eHi).toLocaleString()) + per + '</div>'
-        + '<div class="mid">midpoint <b>' + aed(eMid) + (deal==='rent'?'/yr':'') + '</b> · from <b>' + n + '</b> comparable ' + bl + ' ' + dealw + ' · ≈' + Math.round(psf).toLocaleString() + ' AED/sq ft</div>'
-        + '<div class="meta"><span class="chip ' + conf[1] + '">' + conf[0] + ' confidence</span><span class="chip">' + (est.method==='tx' ? 'average of ' + n + ' registered deals' : n + ' comparable ' + dealw) + '</span>' + (latest ? '<span class="chip">to ' + fmtDate(latest) + '</span>' : '') + '</div></div>'
-        + guard
-        + '<div class="basis">' + (est.method==='tx'
-            ? 'Average of ' + n + ' comparable ' + bl + ' ' + dealw + ' from the last 6 months ' + prep + '<b>' + esc(cmp.scopeName) + '</b>, size-adjusted to ' + size.toLocaleString() + ' sq ft (middle 50% shown).'
-            : 'Based on <b>' + esc(cmp.scopeName) + '</b> · ' + n + ' registered ' + dealw + ' at the area rate (limited exact comparables).') + '</div>'
-        + (note ? '<div class="note">' + note + '</div>' : '')
-        + txTable(cmp, bandKey);
-    }
-
-    // The registered deals behind the estimate — strictly the SAME bedroom count, with unit numbers. Never a wrong-bed row.
-    function txTable(cmp, band){
-      var scopeName = cmp.scopeName;
-      if (!cmp.rows.length){
-        return '<div class="txwrap"><div class="txfoot">No separately registered ' + (band==='all'||band==='na'?'':bandLabel(band) + ' ') + (deal==='sale'?'sales':'rentals') + ' on record here yet — estimate uses the closest band above. Sanity-check against live listings.</div></div>';
-      }
-      var body = cmp.rows.map(function(r){
-        var beds = r.b === '0' ? 'Studio' : r.b === 'na' ? '—' : r.b === '4' ? '4+ bed' : r.b + ' bed';
-        var price = deal === 'rent' ? (aed(r.p) + '/yr') : aed(r.p);
-        var unit = r.u ? ('Unit ' + esc(r.u)) : '—';
-        return '<tr><td>' + esc(r.nm || scopeName) + '</td><td>' + unit + '</td><td>' + beds + '</td><td class="r">' + (r.z ? r.z.toLocaleString() : '—') + '</td><td class="r">' + price + '</td><td class="r">' + fmtDate(r.d) + '</td></tr>';
-      }).join('');
-      var dealw = deal==='sale'?'sales':'rentals';
-      var head = 'Recent registered ' + dealw + (cmp.source === 'nbhd' ? ' near ' : ' in ') + esc(scopeName);
-      var foot = cmp.source === 'building' ? 'Registered deals in this building'
-        : cmp.source === 'nbhd' ? 'Nearby buildings in the same cluster — the exact building had few registered ' + dealw
-        : 'Nearest community shown — no separately registered ' + dealw + ' in this building';
-      return '<div class="txwrap"><div class="txtitle">' + head + '</div>'
-        + '<table class="txtbl"><thead><tr><th>Building</th><th>Unit</th><th>Beds</th><th class="r">Sq ft</th><th class="r">' + (deal==='sale'?'Sold for':'Rent/yr') + '</th><th class="r">Date</th></tr></thead><tbody>' + body + '</tbody></table>'
-        + '<div class="txfoot">' + foot + ' · Dubai Land Department / Ejari, via Property Finder.</div></div>';
-    }
-    $('go').addEventListener('click', run);
-  }
-
 
 })();
