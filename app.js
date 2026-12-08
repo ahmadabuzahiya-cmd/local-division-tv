@@ -1070,9 +1070,11 @@ var css = TOKENS
   function isNew(t){ return t && (Date.now() - t) < NEW_DAYS*864e5; }
 
   // ---------- data (data.json is refreshed from Property Finder every 10 minutes) ----------
-  var status = {err:[]}, SOLD_EVERY = 8, DEAL_EVERY = 6;
-  var BOARD = null, BOARD_EVERY = 12;   // monthly scoreboard from the LOCAL PIPELINE sheet
-  var AGED_EVERY = 16, AGED_DAYS = 90;  // per-agent nudge: listings live 90+ days with no recent price cut
+  // a calmer board: in every ~20 slides about 15 listings, 2 deals, 1 scoreboard, 1 nudge (spotlight comes from next())
+  var status = {err:[]}, SOLD_EVERY = 8;   // one of our deals (LOCAL PIPELINE) every 8 listings
+  var BOARD = null, BOARD_EVERY = 20;     // monthly scoreboard, once per ~20 listings
+  var NUDGE_EVERY = 20, nudgeTurn = 0;    // one nudge per ~20 listings, taking turns: inactive agents / aged stock
+  var AGED_DAYS = 90;                     // aged stock: listings live 90+ days with no recent price cut
   var dataStamp = null; // data.json's "updated" time; the slideshow only rebuilds when it changes
   // our own deals from the LOCAL PIPELINE sheet (pipeline.json): replaces the Property Finder sold/rented and claimed-deal slides
   var PIPE = [], pipeIdx = 0;
@@ -1098,7 +1100,8 @@ var css = TOKENS
   try { var sv = JSON.parse(localStorage.getItem(SHOWN_KEY) || 'null'); if (sv && Date.now() - sv.t < 12 * 3600000) shown = sv.shown || {}; } catch (er) {}
   function saveShown(){ try { localStorage.setItem(SHOWN_KEY, JSON.stringify({t: Date.now(), shown: shown})); } catch (er) {} }
   // the TV is an attention board: only listings that need action — below market (HOT), 25%+ over, or 14+ days old
-  function needsAttention(x){ return x.mkt === 'hot' || x.mkt === 'over' || (x.dLive != null && x.dLive >= TV_AGE_DAYS); }
+  // only listings that need a look: new this week, HOT (below the cheapest rival) or 25%+ over (needs a price cut); old stock is the aged-stock slide's job
+  function needsAttention(x){ return x.isNew || x.mkt === 'hot' || x.mkt === 'over'; }
   function buildQueue(){
     var newest = function(a,b){ return (b.since || 0) - (a.since || 0); };
     var pool = all.filter(needsAttention);
@@ -1120,31 +1123,18 @@ var css = TOKENS
     var out = [], n = 0;
     order.forEach(function(x){
       out.push(x); n++;
-      // a "deal closed" celebration every few slides — but only when there are no inactive-agent slides to pair with
-      // (when there are, each deal follows a "needs to be more active" slide instead; see below)
-      if (PIPE.length && !coldAgents.length && n % DEAL_EVERY === 0) out.push(ourSlide('d' + n));
-      // the price comparison now shows on the listing slide itself; the market report (just sold / rented) stays its own slide
-      // every few slides a market-activity slide, alternating just sold / just rented
       if (PIPE.length && n % SOLD_EVERY === 0) out.push(ourSlide('s' + n));
-      if (BOARD && BOARD.deals && n % BOARD_EVERY === 0) out.push({kind:'board', key:'board:' + n});
-      if (n % AGED_EVERY === 0 && agedByAgent().length) out.push({kind:'aged', key:'aged:' + n});
+      if (BOARD && BOARD.deals && n % BOARD_EVERY === BOARD_EVERY / 2) out.push({kind:'board', key:'board:' + n});
+      if (n % NUDGE_EVERY === 0){
+        var hasCold = coldAgents.length > 0, hasAged = agedByAgent().length > 0;
+        var useCold = hasCold && (!hasAged || nudgeTurn % 2 === 0);
+        if (hasCold || hasAged){ out.push({kind: useCold ? 'cold' : 'aged', key: (useCold ? 'cold:' : 'aged:') + n}); nudgeTurn++; }
+      }
     });
-    // the "needs to be more active" slide recurs about once a minute, and a "deal closed" celebration
-    // follows every one of them (cycling through the latest deals) — the win right after the nudge
-    if (coldAgents.length){
-      var addCold = function(key){
-        withCold.push({kind:'cold', key:key});
-        if (PIPE.length) withCold.push(ourSlide('c' + key));
-      };
-      var withCold = [], c = 0;
-      addCold('cold:0');
-      out.forEach(function(s){ withCold.push(s); c++; if (c % 3 === 0) addCold('cold:' + c); });
-      out = withCold;
-    }
     queue = out;
     pos = -1;
   }
-  var BROKER_EVERY = 7, slideNo = 0, brokers = [], bIdx = 0; // an agent spotlight after every 7 slides
+  var BROKER_EVERY = 15, slideNo = 0, brokers = [], bIdx = 0; // an agent spotlight after every 15 slides
   function agentKey(n){ var w = String(n || '').toLowerCase().replace(/[^a-z\s]/g,'').split(/\s+/).filter(Boolean); return w.length ? w[0] + '|' + w[w.length-1] : ''; }
   function buildBrokers(){
     var m = {};
