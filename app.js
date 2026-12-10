@@ -287,7 +287,16 @@
     // and a few communities named only in loc (La Mer, City Walk, World Islands, Creek Harbour…).
     var AOS_EXACT = { 'jumeirah':1,'umm al sheif':1,'al wasl':1,'al manara':1,'al safa':1,'maritime city':1,'mina rashid':1,'mina rashed':1,'umm suqeim':1,'al sufouh':1,'nad al sheba':1,'meydan':1,'al jaddaf':1,'zabeel':1,'mirdif':1,'al khawaneej':1,'deira':1 };
     var AOS_HAS = ['la mer','world islands','zuha','marsa al arab','madinat jumeirah living','city walk','nad al hammar','nad al hamar','muheisnah','creek harbour','bulgari','jumeirah bay island'];
+    // AOS is the team's residential patch — commercial stock is excluded (the CRC commercial branch, commercial property types, or a /commercial- listing URL)
+    var COMM_PT = { 'office space':1,'warehouse':1,'retail':1,'shop':1,'showroom':1,'business centre':1,'whole building':1,'full floor':1,'half floor':1,'labor camp':1,'labour camp':1,'staff accommodation':1 };
+    function isCommercial(x){
+      if (x.branch === 'crc') return true;
+      if (COMM_PT[String(x.ptype || '').toLowerCase()]) return true;
+      if (String(x.url || '').indexOf('/commercial-') >= 0) return true;
+      return false;
+    }
     function isAOS(x){
+      if (isCommercial(x)) return false;
       var area = String(x.area || '').toLowerCase().replace(/['`’]/g, '').trim();
       var hay = area + ' · ' + String(x.loc || '').toLowerCase().replace(/['`’]/g, '');
       if (AOS_EXACT[area]) return true;
