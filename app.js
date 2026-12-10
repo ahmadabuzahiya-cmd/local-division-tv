@@ -126,6 +126,18 @@
     + '.tg.Aos{background:#2e7d52;color:#fff}' // in one of our AOS areas and it is ours
     + '.tg.AosX{background:#c0392b;color:#fff;box-shadow:0 0 0 2px rgba(192,57,43,.3)}' // in our AOS area but another branch holds it — attention
     + '.det .tg{background:var(--surface-3)}.det .tg.New{background:var(--accent)}.det .tg.Hot{background:#1f9d57}.det .tg.Over{background:#c0392b}.det .tg.Stale{background:#d08700}.det .tg.Aos{background:#2e7d52}.det .tg.AosX{background:#c0392b}'
+    // AOS agent roster (other-branch agents to chase) — a panel beside the list on PC, on top on phones
+    + '.aoswrap{display:block}'
+    + '.aosroster{background:var(--surface-1);border:1px solid var(--line);border-radius:var(--r-lg);margin:var(--s-3) var(--s-3) 0;overflow:hidden}'
+    + '.arh{padding:var(--s-3) var(--s-4);border-bottom:1px solid var(--line);font-weight:600;font-size:14px;display:flex;flex-direction:column;gap:2px}.arh span{font-weight:400;font-size:12px;color:var(--text-2)}'
+    + '.arlist{max-height:44vh;overflow-y:auto}'
+    + '.aosag{display:flex;align-items:center;gap:var(--s-3);width:100%;padding:var(--s-2) var(--s-4);background:transparent;border:0;border-top:1px solid var(--line);cursor:pointer;text-align:left;color:var(--text-1);font:inherit}.aosag:hover{background:var(--surface-2)}'
+    + '.aav{width:38px;height:38px;border-radius:50%;overflow:hidden;flex:0 0 auto;background:var(--surface-3);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:var(--text-2)}.aav img{width:100%;height:100%;object-fit:cover}'
+    + '.ainfo{display:flex;flex-direction:column;flex:1;min-width:0}.an{font-weight:500;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ab{font-size:12px;color:var(--text-2)}'
+    + '.acount{flex:0 0 auto;font-weight:700;font-size:14px;background:#c0392b;color:#fff;border-radius:999px;min-width:26px;text-align:center;padding:2px 9px}'
+    + 'body.pc .aoswrap{display:grid;grid-template-columns:1fr 300px;gap:var(--s-4);align-items:start;padding:0 var(--s-4)}'
+    + 'body.pc .aoscol{order:1;min-width:0}body.pc .aoscol .list{padding:var(--s-4) 0 0}'
+    + 'body.pc .aosroster{order:2;position:sticky;top:var(--s-3);margin:var(--s-4) 0 0}body.pc .arlist{max-height:calc(100vh - 170px)}'
     + '.brnote{margin-top:var(--s-5);padding:var(--s-3) var(--s-4);background:var(--surface-2);border-radius:var(--r-md);color:var(--text-2);font-size:13px;line-height:1.4}'
     // coloured one-line callouts under the price, and the inactive-agent banner
     + '.flag{font-size:13px;font-weight:600;margin-top:var(--s-2);display:flex;align-items:center;gap:6px}'
@@ -412,7 +424,10 @@
         };
         return;
       }
-      main.innerHTML = (branch === 'local' && !agent ? coldBanner() : '') + '<div class="list" id="plist"></div><div class="more" id="pmore"></div>';
+      var listBlock = '<div class="list" id="plist"></div><div class="more" id="pmore"></div>';
+      var rosterHtml = (filt === 'aos' && !agent) ? aosRosterHtml(items) : ''; // show the chase-list only while the AOS filter is on
+      main.innerHTML = (branch === 'local' && !agent ? coldBanner() : '')
+        + (rosterHtml ? '<div class="aoswrap">' + rosterHtml + '<div class="aoscol">' + listBlock + '</div></div>' : listBlock);
       drawMore();
       // draw the rest in batches as the user scrolls, instead of putting every card and photo in the page at once
       if ('IntersectionObserver' in window){
@@ -449,6 +464,29 @@
       var ours = [], other = [], rest = [];
       items.forEach(function(x){ if (isAOS(x)){ (x.branch ? other : ours).push(x); } else rest.push(x); });
       return ours.concat(other, rest);
+    }
+    // Roster of OTHER-BRANCH agents holding AOS stock (the ones to chase), grouped from the current AOS results
+    function aosAgents(items){
+      var m = {};
+      items.forEach(function(x){
+        if (!x.branch) return; // only agents outside the Local Division
+        var k = x.agent || '—';
+        if (!m[k]) m[k] = { name: k, avatar: x.avatar || '', branch: x.branch, n: 0 };
+        m[k].n++;
+      });
+      return Object.keys(m).map(function(k){ return m[k]; }).sort(function(a, b){ return b.n - a.n || a.name.localeCompare(b.name); });
+    }
+    function aosRosterHtml(items){
+      var ags = aosAgents(items);
+      if (!ags.length) return '';
+      var total = ags.reduce(function(s, a){ return s + a.n; }, 0);
+      return '<aside class="aosroster"><div class="arh">Other-branch agents in your AOS<span>' + ags.length + ' agent' + (ags.length === 1 ? '' : 's') + ' · ' + total + ' listing' + (total === 1 ? '' : 's') + ' — tap to see their stock</span></div><div class="arlist">'
+        + ags.map(function(a){
+            var ini = (a.name || '').split(/\s+/).filter(Boolean).map(function(w){ return w[0]; }).slice(0, 2).join('').toUpperCase();
+            var av = a.avatar ? '<img src="' + e(a.avatar) + '" alt="" loading="lazy" onerror="this.parentNode.textContent=&#39;' + e(ini) + '&#39;">' : e(ini);
+            return '<button class="aosag" data-agent="' + e(a.name) + '"><span class="aav">' + av + '</span><span class="ainfo"><span class="an">' + e(a.name) + '</span><span class="ab">' + e(branchName[a.branch] || a.branch) + '</span></span><span class="acount">' + a.n + '</span></button>';
+          }).join('')
+        + '</div></aside>';
     }
     function card(x, i){
       var p = parts(x);
@@ -870,6 +908,8 @@
     agentInp.addEventListener('focus', function(){ if (!brLoaded) loadBranches(); }); // pull every agent into the suggestions
     agentInp.addEventListener('input', function(){ agent = this.value.trim(); agentX.hidden = !agent; render(); });
     agentX.onclick = function(){ agent = ''; agentInp.value = ''; agentX.hidden = true; render(); window.scrollTo(0, 0); };
+    // tap an agent in the AOS roster → filter to that agent's stock
+    main.addEventListener('click', function(ev){ var b = ev.target.closest('.aosag'); if (!b) return; ev.stopPropagation(); var name = b.getAttribute('data-agent') || ''; agent = name; agentInp.value = name; agentX.hidden = !name; render(); window.scrollTo(0, 0); });
     // beds / baths / type / price filters
     document.getElementById('pbeds').addEventListener('change', function(){ fBeds = this.value; render(); window.scrollTo(0, 0); });
     document.getElementById('pbaths').addEventListener('change', function(){ fBaths = this.value; render(); window.scrollTo(0, 0); });
