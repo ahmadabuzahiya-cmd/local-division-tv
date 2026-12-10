@@ -123,7 +123,9 @@
     + '.tg.New{background:var(--accent);color:var(--on-accent)}.tg.Tier{background:var(--tier)}'
     + '.tg.Hot{background:#1f9d57;color:#fff}.tg.Over{background:#c0392b;color:#fff}.tg.Stale{background:#d08700;color:#fff}'
     + '.tg.Br{background:var(--denim,#2C537A);color:#fff}' // which branch a listing belongs to
-    + '.det .tg{background:var(--surface-3)}.det .tg.New{background:var(--accent)}.det .tg.Hot{background:#1f9d57}.det .tg.Over{background:#c0392b}.det .tg.Stale{background:#d08700}'
+    + '.tg.Aos{background:#2e7d52;color:#fff}' // in one of our AOS areas and it is ours
+    + '.tg.AosX{background:#c0392b;color:#fff;box-shadow:0 0 0 2px rgba(192,57,43,.3)}' // in our AOS area but another branch holds it — attention
+    + '.det .tg{background:var(--surface-3)}.det .tg.New{background:var(--accent)}.det .tg.Hot{background:#1f9d57}.det .tg.Over{background:#c0392b}.det .tg.Stale{background:#d08700}.det .tg.Aos{background:#2e7d52}.det .tg.AosX{background:#c0392b}'
     + '.brnote{margin-top:var(--s-5);padding:var(--s-3) var(--s-4);background:var(--surface-2);border-radius:var(--r-md);color:var(--text-2);font-size:13px;line-height:1.4}'
     // coloured one-line callouts under the price, and the inactive-agent banner
     + '.flag{font-size:13px;font-weight:600;margin-top:var(--s-2);display:flex;align-items:center;gap:6px}'
@@ -269,7 +271,7 @@
       + '<div class="fprice"><input id="pmin" type="number" inputmode="numeric" placeholder="Min price" autocomplete="off"><span>–</span><input id="pmax" type="number" inputmode="numeric" placeholder="Max price" autocomplete="off"></div>'
       + '<div class="fprice"><input id="pszmin" type="number" inputmode="numeric" placeholder="Min sq ft" autocomplete="off"><span>–</span><input id="pszmax" type="number" inputmode="numeric" placeholder="Max sq ft" autocomplete="off"></div>'
       + '</div>'
-      + '<div class="chips" id="pchips"><button class="on" data-f="all">All</button><button data-f="new">New</button><button data-f="paid">Premium & featured</button><button data-f="sale">For sale</button><button data-f="rent">For rent</button><button data-f="comp">Market check</button><button data-f="drop">Price reduced</button></div></div>'
+      + '<div class="chips" id="pchips"><button class="on" data-f="all">All</button><button data-f="aos">AOS areas</button><button data-f="new">New</button><button data-f="paid">Premium & featured</button><button data-f="sale">For sale</button><button data-f="rent">For rent</button><button data-f="comp">Market check</button><button data-f="drop">Price reduced</button></div></div>'
       + '<div id="pmain"></div><div class="sheet" id="psheet"></div>';
     document.body.appendChild(app);
     if (PC) document.body.classList.add('pc');
@@ -280,8 +282,24 @@
     // phone cards use the smaller Property Finder image (about 1/3 the bytes) to keep memory low on mobile browsers
     var sm = function(u){ return String(u).replace('/1312x894.', '/668x452.'); };
     // photo badges: New in the accent, the paid tier as a quiet pill; sale/rent is said in text, not as a colored badge
+    // Is this listing in one of the Local Division's areas of specialty (AOS)? Matched on area + loc,
+    // tuned to the real PF naming: exact areas, "Al Barsha*" prefix, District One (MBR City, not JVT/JVC "District 1"),
+    // and a few communities named only in loc (La Mer, City Walk, World Islands, Creek Harbour…).
+    var AOS_EXACT = { 'jumeirah':1,'umm al sheif':1,'al wasl':1,'al manara':1,'al safa':1,'maritime city':1,'mina rashid':1,'mina rashed':1,'umm suqeim':1,'al sufouh':1,'nad al sheba':1,'meydan':1,'al jaddaf':1,'zabeel':1,'mirdif':1,'al khawaneej':1,'deira':1 };
+    var AOS_HAS = ['la mer','world islands','zuha','marsa al arab','madinat jumeirah living','city walk','nad al hammar','nad al hamar','muheisnah','creek harbour','bulgari','jumeirah bay island'];
+    function isAOS(x){
+      var area = String(x.area || '').toLowerCase().replace(/['`’]/g, '').trim();
+      var hay = area + ' · ' + String(x.loc || '').toLowerCase().replace(/['`’]/g, '');
+      if (AOS_EXACT[area]) return true;
+      if (area.indexOf('al barsha') === 0) return true;
+      if (/\bwarqa/.test(area)) return true;
+      if (hay.indexOf('district one') >= 0) return true;
+      for (var i = 0; i < AOS_HAS.length; i++){ if (hay.indexOf(AOS_HAS[i]) >= 0) return true; }
+      return false;
+    }
     function tags(x){
-      return (x.isNew ? '<span class="tg New">New</span>' : '')
+      return (isAOS(x) ? '<span class="tg ' + (x.branch ? 'AosX' : 'Aos') + '" title="' + (x.branch ? 'In your AOS area — another branch holds it' : 'Your area of specialty') + '">AOS</span>' : '')
+        + (x.isNew ? '<span class="tg New">New</span>' : '')
         + (x.level === 'premium' ? '<span class="tg Tier">Premium</span>' : x.level === 'featured' ? '<span class="tg Tier">Featured</span>' : '')
         + (x.mkt === 'hot' ? '<span class="tg Hot">HOT</span>' : '')
         + (x.mkt === 'over' ? '<span class="tg Over">Reduce price</span>' : '')
@@ -343,6 +361,7 @@
       var items = pool.filter(function(x){
         if (filt === 'new' && !x.isNew) return false;
         if (filt === 'paid' && !x.level) return false;
+        if (filt === 'aos' && !isAOS(x)) return false;
         if (filt === 'sale' && x.type !== 'Sale') return false;
         if (filt === 'rent' && x.type === 'Sale') return false;
         if (filt === 'comp' && !x.comp) return false;
@@ -364,6 +383,7 @@
       else if (sortBy === 'gap') items = items.filter(function(x){ return gapOf(x) != null && gapOf(x) > 0; });
       else if (sortBy === 'drop') items = items.filter(function(x){ return !!x.drop; });
       items = sortItems(items);
+      if (sortBy === 'rec') items = aosFirst(items); // in the default order, bring AOS stock to the top — ours first, then other-branch (attention)
       shown = items; drawn = 0;
       var ps = document.getElementById('pstats');
       if (ps){
@@ -414,6 +434,12 @@
       var f = SORTS[sortBy]; if (!f) return items;
       // stable: ties keep the recommended order
       return items.map(function(x, i){ return [x, i]; }).sort(function(a, b){ return f(a[0], b[0]) || a[1] - b[1]; }).map(function(p){ return p[0]; });
+    }
+    // float AOS listings to the top, keeping each group's existing order: our AOS stock, then other-branch AOS, then the rest
+    function aosFirst(items){
+      var ours = [], other = [], rest = [];
+      items.forEach(function(x){ if (isAOS(x)){ (x.branch ? other : ours).push(x); } else rest.push(x); });
+      return ours.concat(other, rest);
     }
     function card(x, i){
       var p = parts(x);
