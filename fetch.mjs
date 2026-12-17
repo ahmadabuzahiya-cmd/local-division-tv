@@ -377,7 +377,7 @@ await (async () => {
     if (det && det.miss && Date.now() - det.miss > 864e5) det = null;   // re-check a missing listing once a day
     if (!det && looked < 25) { det = await engage(m[2]); looked++; await sleep(1500); }
     if (det) cache[fref] = det;
-    if (!det || !det.imgs || !det.imgs.length) continue;
+    if (!det || !det.imgs || (!det.imgs.length && !det.area)) continue;   // keep photo-less deals that still have location details (TV shows a branded area scene)
     deals.push({
       kind, date: d.date, ref: fref, price: d.price, status: d.status || '',
       agents: agents.map(a => ({ name: a, avatar: avatars[key(a)] || '' })),

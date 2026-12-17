@@ -1057,6 +1057,16 @@ var css = TOKENS
   + '#tv .dealpr b{font-family:var(--serif);font-size:4.6cqw;font-weight:400;color:var(--text-1);line-height:1}#tv .dealpr i{font-size:1.7cqw;font-style:normal;color:var(--gold);font-weight:600;margin-right:.5cqw}#tv .dealpr small{font-size:1.5cqw;color:var(--muted)}'
   // deal slide left pane: recent community transactions (no property photos)
   + '#tv.dealp .ph{background:radial-gradient(130% 130% at 15% 0%,#2C537A 0%,#1F343F 62%)}#tv.dealp .ph:after{display:none}'
+  // deal with no property photos: broker portrait over a branded area-landmark scene
+  + '#tv .dscene{position:absolute;inset:0;z-index:2;overflow:hidden;background:radial-gradient(130% 130% at 15% 0%,#2C537A 0%,#1F343F 62%)}'
+  + '#tv .dscene>svg{position:absolute;inset:0;width:100%;height:100%}'
+  + '#tv .dscene .dsfg{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.6cqh;padding:var(--safe-y) 2cqw;text-align:center}'
+  + '#tv .dscene .dsrib{font-size:var(--t-md);letter-spacing:.28em;text-transform:uppercase;color:var(--gold);font-weight:700;animation:dpop .5s ease both}'
+  + '#tv .dscene .dsdia{width:21cqh;height:21cqh;transform:rotate(45deg);overflow:hidden;border:.35cqh solid var(--gold);box-shadow:0 1.4cqh 4cqh rgba(0,0,0,.45);background:rgba(255,255,255,.12);animation:dpop .6s cubic-bezier(.2,.9,.3,1.2) both;animation-delay:.1s}'
+  + '#tv .dscene .dsdia img{width:142%;height:142%;margin:-21%;transform:rotate(-45deg);object-fit:cover;object-position:top}'
+  + '#tv .dscene .dsini{width:100%;height:100%;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;font-size:7cqh;font-weight:700;color:#fff;font-family:var(--serif)}'
+  + '#tv .dscene .dsnm{font-family:var(--serif);font-size:3.1cqw;color:#fff;line-height:1.05;animation:dpop .5s ease both;animation-delay:.2s}'
+  + '#tv .dscene .dssub{font-size:var(--t-sm);text-transform:uppercase;letter-spacing:.16em;color:rgba(255,255,255,.72);font-weight:600}'
   + '#tv .dealtx{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:1.5cqh;padding:var(--safe-y) 3.6cqw;color:#fff;z-index:2}'
   + '#tv .txhead span{font-size:var(--t-sm);text-transform:uppercase;letter-spacing:.18em;color:var(--gold);font-weight:600}#tv .txhead h3{font-family:var(--serif);font-size:3cqw;font-weight:400;line-height:1.04;margin-top:.5cqh}'
   + '#tv .txlist{display:flex;flex-direction:column;gap:1cqh}'
@@ -1153,7 +1163,7 @@ var css = TOKENS
   var dataStamp = null; // data.json's "updated" time; the slideshow only rebuilds when it changes
   // our own deals from the LOCAL PIPELINE sheet (pipeline.json): replaces the Property Finder sold/rented and claimed-deal slides
   var PIPE = [], pipeIdx = 0;
-  function loadPipe(){ return fetch('pipeline.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d && d.deals) PIPE = d.deals.filter(function(x){ return x.imgs && x.imgs.length; }); if (d) BOARD = d.board || null; }).catch(function(){}); }
+  function loadPipe(){ return fetch('pipeline.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d && d.deals) PIPE = d.deals; if (d) BOARD = d.board || null; }).catch(function(){}); }
   function ourSlide(key){ var d = PIPE[pipeIdx % PIPE.length]; pipeIdx++; return {kind:'ours', key:'ours:' + key, d:d}; }
   function load(){
     return fetch('data.json?t=' + Date.now(), {cache:'no-store'}).then(function(r){ if (!r.ok) throw new Error('data ' + r.status); return r.json(); })
@@ -1236,6 +1246,7 @@ var css = TOKENS
     var old = ph.querySelector('.grid'); if (old) old.remove();
     var oldS = ph.querySelector('.spot'); if (oldS) oldS.remove();
     var oldTx = ph.querySelector('.dealtx'); if (oldTx) oldTx.remove();
+    var oldSc = ph.querySelector('.dscene'); if (oldSc) oldSc.remove();
     var g = document.createElement('div'); g.className = 'grid';
     var ps = b.photos.slice(); while (ps.length < 4 && ps.length) ps.push(ps[ps.length % b.photos.length]);
     g.innerHTML = ps.map(function(u){ return '<div style="background-image:url(\'' + u.replace(/'/g,'') + '\')"></div>'; }).join('');
@@ -1405,26 +1416,87 @@ var css = TOKENS
     startBar();
   }
   // "Just sold / Just rented by us": the listing's own photos (Engage), the deal from the LOCAL PIPELINE sheet
+  // branded "area scene" for a closed deal with no property photos: a landmark silhouette for the area, drawn in brand colours
+  function areaScene(area, loc){
+    var s = ((area || '') + ' ' + (loc || '')).toLowerCase();
+    var far = '#4a7ba3', mid = '#2b5172', near = '#132029', sand = '#D9B9A0';
+    function palm(x, g){ return '<g transform="translate(' + x + ',560)" fill="' + g + '">'
+      + '<rect x="-4" y="-120" width="8" height="120" rx="3"/>'
+      + '<path d="M0 -120 C -40 -150 -78 -150 -96 -132 C -64 -140 -34 -128 0 -118 Z"/>'
+      + '<path d="M0 -120 C 40 -150 78 -150 96 -132 C 64 -140 34 -128 0 -118 Z"/>'
+      + '<path d="M0 -124 C -30 -168 -58 -186 -74 -188 C -56 -166 -34 -140 0 -120 Z"/>'
+      + '<path d="M0 -124 C 30 -168 58 -186 74 -188 C 56 -166 34 -140 0 -120 Z"/>'
+      + '<path d="M0 -128 C -8 -172 -6 -200 2 -214 C 8 -198 10 -168 4 -128 Z"/></g>'; }
+    var tw = '<g fill="' + sand + '" opacity="0.6">'
+      + '<rect x="188" y="372" width="10" height="14"/><rect x="206" y="372" width="10" height="14"/><rect x="224" y="372" width="10" height="14"/>'
+      + '<rect x="188" y="402" width="10" height="14"/><rect x="224" y="402" width="10" height="14"/>'
+      + '<rect x="188" y="432" width="10" height="14"/><rect x="206" y="432" width="10" height="14"/>'
+      + '<rect x="366" y="400" width="10" height="14"/><rect x="384" y="400" width="10" height="14"/>'
+      + '<rect x="366" y="430" width="10" height="14"/><rect x="402" y="430" width="10" height="14"/><rect x="384" y="460" width="10" height="14"/></g>';
+    var body;
+    if (/city walk|citywalk|arena|box ?park|al wasl.*card|coca/.test(s)){
+      body = '<g fill="' + mid + '" opacity="0.5"><rect x="40" y="300" width="70" height="260"/><rect x="118" y="250" width="60" height="310"/><rect x="470" y="280" width="64" height="280"/><rect x="540" y="330" width="56" height="230"/></g>'
+        + '<g fill="' + near + '" opacity="0.92"><path d="M190 560 L190 380 A110 90 0 0 1 410 380 L410 560 Z"/><rect x="170" y="520" width="260" height="40"/></g>'
+        + '<g stroke="' + sand + '" stroke-width="2" opacity="0.22"><line x1="300" y1="300" x2="300" y2="520"/><line x1="250" y1="312" x2="250" y2="520"/><line x1="350" y1="312" x2="350" y2="520"/><line x1="210" y1="360" x2="210" y2="520"/><line x1="390" y1="360" x2="390" y2="520"/></g>'
+        + '<ellipse cx="300" cy="300" rx="150" ry="60" fill="' + sand + '" opacity="0.12"/>';
+    } else if (/la mer|dubai island|palm |palm jumeirah|beach|marsa|pearl jumeira|jumeira bay|port de|the world/.test(s)){
+      body = '<circle cx="470" cy="300" r="60" fill="' + sand + '" opacity="0.4"/>'
+        + '<g stroke="' + far + '" stroke-width="3" opacity="0.5" fill="none"><path d="M0 470 q 60 -16 120 0 t 120 0 t 120 0 t 120 0 t 120 0"/><path d="M0 500 q 60 -16 120 0 t 120 0 t 120 0 t 120 0 t 120 0"/></g>'
+        + '<rect x="0" y="515" width="600" height="60" fill="' + mid + '" opacity="0.4"/>'
+        + '<g fill="' + near + '" opacity="0.9"><rect x="120" y="430" width="170" height="130"/><rect x="170" y="390" width="80" height="40"/></g>'
+        + palm(360, near) + palm(430, near);
+    } else if (/sheikh zayed|downtown|business bay|difc|financial|trade cent|marina|internet city|media city|jlt|jumeirah lake|burj/.test(s)){
+      body = '<g fill="' + mid + '" opacity="0.45"><rect x="30" y="330" width="56" height="230"/><rect x="95" y="290" width="48" height="270"/><rect x="430" y="300" width="52" height="260"/><rect x="490" y="340" width="48" height="220"/><rect x="545" y="300" width="45" height="260"/></g>'
+        + '<g fill="' + near + '" opacity="0.92"><path d="M270 560 L286 150 L300 120 L314 150 L330 560 Z"/><rect x="180" y="330" width="70" height="230"/><rect x="350" y="360" width="66" height="200"/></g>' + tw;
+    } else if (/barsha|umm suqeim|al safa|safa |manara|umm al sheif|al wasl|nad al sheba|jumeirah|district one|mjl|majlis|furjan|ranches|villa|al quoz|living legends|meydan|al khawaneej|mirdif|hills/.test(s)){
+      body = '<rect x="0" y="560" width="600" height="80" fill="' + near + '" opacity="0.4"/>'
+        + palm(80, mid) + palm(520, mid)
+        + '<g fill="' + near + '" opacity="0.94"><rect x="150" y="420" width="300" height="140"/><rect x="250" y="350" width="150" height="80"/><rect x="120" y="500" width="360" height="60"/></g>'
+        + '<g fill="' + sand + '" opacity="0.75"><rect x="175" y="450" width="26" height="40"/><rect x="220" y="450" width="26" height="40"/><rect x="354" y="450" width="26" height="40"/><rect x="399" y="450" width="26" height="40"/><rect x="285" y="375" width="34" height="42"/><rect x="331" y="375" width="34" height="42"/></g>'
+        + '<rect x="280" y="505" width="40" height="55" fill="' + sand + '" opacity="0.5"/><rect x="120" y="556" width="360" height="6" fill="' + sand + '" opacity="0.2"/>';
+    } else {
+      body = '<g fill="' + mid + '" opacity="0.45"><rect x="40" y="340" width="54" height="220"/><rect x="100" y="300" width="46" height="260"/><rect x="455" y="320" width="50" height="240"/><rect x="512" y="350" width="44" height="210"/></g>'
+        + '<g fill="' + near + '" opacity="0.92"><path d="M268 560 L286 140 L300 108 L314 140 L332 560 Z"/><rect x="175" y="350" width="70" height="210"/><rect x="355" y="380" width="64" height="180"/></g>'
+        + palm(70, mid) + palm(530, mid) + tw;
+    }
+    return '<svg viewBox="0 0 600 620" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">'
+      + '<defs><pattern id="dl" width="58" height="58" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="58" height="58" fill="none" stroke="' + sand + '" stroke-width="1" opacity="0.07"/></pattern>'
+      + '<linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="48%" stop-color="' + sand + '" stop-opacity="0"/><stop offset="100%" stop-color="' + sand + '" stop-opacity="0.2"/></linearGradient></defs>'
+      + '<rect width="600" height="620" fill="url(#sg)"/>' + body + '<rect width="600" height="620" fill="url(#dl)"/></svg>';
+  }
   function showOurs(d){
     var ph = $('tvph'), rent = d.kind === 'rented';
     tv.appendChild(makeConfetti());
-    imgs = d.imgs.map(function(u){ var el = new Image(); el.onerror = function(){ el.dataset.bad = 1; }; el.src = u; ph.insertBefore(el, $('tvtags')); return el; });
-    var dots = $('tvdots'); dots.innerHTML = d.imgs.map(function(){ return '<i></i>'; }).join('');
-    var p = 0;
-    function step(){
-      var k = 0; while (imgs[p] && imgs[p].dataset.bad && k < imgs.length){ p = (p+1) % imgs.length; k++; }
-      imgs.forEach(function(el,i){ el.classList.toggle('on', i === p); });
-      [].forEach.call(dots.children, function(dd,i){ dd.classList.toggle('on', i === p); });
-      p = (p+1) % imgs.length;
-    }
-    step(); photoTimer = setInterval(step, SLIDE_MS / imgs.length);
-    $('tvtags').innerHTML = '<div class="tg Deal">' + (rent ? 'Just rented' : 'Just sold') + '</div>';
     var ags = d.agents || [], a0 = ags[0] || {};
-    var ini = (a0.name || '').split(/\s+/).filter(Boolean).map(function(w){ return w[0]; }).slice(0,2).join('').toUpperCase();
+    var ini = ((a0.name || '').split(/\s+/).filter(Boolean).map(function(w){ return w[0]; }).slice(0,2).join('').toUpperCase()) || 'BH';
     var names = ags.map(function(a){ return a.name; }).join(' & ');
-    $('tvag').innerHTML = a0.name ? ((a0.avatar ? '<img class="av" src="' + esc(a0.avatar) + '" alt="">' : '<div class="av ini">' + esc(ini) + '</div>')
-      + '<div class="fd"><span>' + (rent ? 'Rented by' : 'Sold by') + '</span><b>' + esc(names) + '</b></div>') : '';
-    var av = tv.querySelector('#tvag img.av'); if (av) av.onerror = function(){ av.outerHTML = '<div class="av ini">' + esc(ini) + '</div>'; };
+    if (!d.imgs || !d.imgs.length){   // no property photos: celebrate the broker over a branded area scene
+      $('tvdots').innerHTML = ''; $('tvtags').innerHTML = '';
+      var scene = document.createElement('div'); scene.className = 'dscene';
+      scene.innerHTML = areaScene(d.area, d.loc)
+        + '<div class="dsfg"><div class="dsrib">' + (rent ? 'Just rented' : 'Just sold') + '</div>'
+        + '<div class="dsdia">' + (a0.avatar ? '<img src="' + esc(a0.avatar) + '" alt="">' : '<div class="dsini">' + esc(ini) + '</div>') + '</div>'
+        + (a0.name ? '<div class="dsnm">' + esc(names) + '</div><div class="dssub">' + (rent ? 'Rented by' : 'Sold by') + ' Local Division</div>' : '')
+        + '</div>';
+      ph.insertBefore(scene, $('tvtags'));
+      var sim = scene.querySelector('.dsdia img'); if (sim) sim.onerror = function(){ this.parentNode.innerHTML = '<div class="dsini">' + esc(ini) + '</div>'; };
+      $('tvag').style.display = 'none';
+    } else {
+      imgs = d.imgs.map(function(u){ var el = new Image(); el.onerror = function(){ el.dataset.bad = 1; }; el.src = u; ph.insertBefore(el, $('tvtags')); return el; });
+      var dots = $('tvdots'); dots.innerHTML = d.imgs.map(function(){ return '<i></i>'; }).join('');
+      var p = 0;
+      var step = function(){
+        var k = 0; while (imgs[p] && imgs[p].dataset.bad && k < imgs.length){ p = (p+1) % imgs.length; k++; }
+        imgs.forEach(function(el,i){ el.classList.toggle('on', i === p); });
+        [].forEach.call(dots.children, function(dd,i){ dd.classList.toggle('on', i === p); });
+        p = (p+1) % imgs.length;
+      };
+      step(); photoTimer = setInterval(step, SLIDE_MS / imgs.length);
+      $('tvtags').innerHTML = '<div class="tg Deal">' + (rent ? 'Just rented' : 'Just sold') + '</div>';
+      $('tvag').innerHTML = a0.name ? ((a0.avatar ? '<img class="av" src="' + esc(a0.avatar) + '" alt="">' : '<div class="av ini">' + esc(ini) + '</div>')
+        + '<div class="fd"><span>' + (rent ? 'Rented by' : 'Sold by') + '</span><b>' + esc(names) + '</b></div>') : '';
+      var av = tv.querySelector('#tvag img.av'); if (av) av.onerror = function(){ av.outerHTML = '<div class="av ini">' + esc(ini) + '</div>'; };
+    }
     var bed = d.beds === 0 || /studio/i.test(String(d.beds)) ? 'Studio' : (d.beds ? d.beds + ' BR' : '');
     var what = [bed, d.ptype, d.size ? num(d.size) + ' sq ft' : ''].filter(Boolean).join(' · ');
     var big = d.price ? (d.price >= 1e6 ? (d.price / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M' : num(d.price)) : '';
@@ -1444,7 +1516,7 @@ var css = TOKENS
     var x = queue[pos], ph = $('tvph');
     if (!x.kind){ shown[x.key] = (shown[x.key] || 0) + 1; saveShown(); }
     imgs.forEach(function(el){ el.remove(); }); clearInterval(photoTimer);
-    [].forEach.call(ph.querySelectorAll('.grid,.spot,.dealtx'), function(el){ el.remove(); });
+    [].forEach.call(ph.querySelectorAll('.grid,.spot,.dealtx,.dscene'), function(el){ el.remove(); });
     $('tvag').style.display = '';
     tv.classList.remove('alert'); // only the cold-agent slide is red
     tv.classList.remove('deal'); tv.classList.remove('dealp'); // deal-closed slide styles
