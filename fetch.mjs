@@ -310,7 +310,7 @@ if (prevBr && prevBr.fetchedAt && prevBr.sig === BRANCH_SIG && (Date.now() - Dat
 // A read-only Apps Script feed shares only date, listing ref, agents, price and status (no fees, no clients).
 // Each deal's photos and details come from Engage's public brochure data for that listing reference.
 const PIPELINE_URL = process.env.PIPELINE_URL || 'https://script.google.com/macros/s/AKfycbw1CYsPJubQECpgNhF5R8J8UbysMeahPWH9ucfqjnbR9lSkonj3wd-g0ddkXxzReSc/exec';
-const PIPE_DAYS = 60, PIPE_MAX = 16;
+const PIPE_DAYS = 60, PIPE_MAX = 20;
 const PIPE_SKIP = /\bsaif\b/i;                            // left the company: kept in totals, not celebrated
 // Local Division agents who may have no live listing right now (everyone with a live listing is picked up automatically)
 const PIPE_EXTRA = ['Malak Chouiref', 'Mohammad Abughaush', 'Mamoun Hemora'];
@@ -353,7 +353,9 @@ await (async () => {
   }
   const cut = Date.now() - PIPE_DAYS * 864e5, cache = {}, deals = [];
   let looked = 0;
-  for (const d of feed.deals) {
+  // newest deals first, so the most recent ones always make the slideshow (the cap drops the oldest, not the newest)
+  const ordered = feed.deals.slice().sort(function(a, b){ return (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0); });
+  for (const d of ordered) {
     if (deals.length >= PIPE_MAX) break;
     if (!d.date || Date.parse(d.date) < cut) continue;
     if (PIPE_SKIP.test(d.sellerAgent || '') && PIPE_SKIP.test(d.buyerAgent || '')) continue;
