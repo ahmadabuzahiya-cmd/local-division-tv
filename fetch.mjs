@@ -312,6 +312,14 @@ if (prevBr && prevBr.fetchedAt && prevBr.sig === BRANCH_SIG && (Date.now() - Dat
 const PIPELINE_URL = process.env.PIPELINE_URL || 'https://script.google.com/macros/s/AKfycbw1CYsPJubQECpgNhF5R8J8UbysMeahPWH9ucfqjnbR9lSkonj3wd-g0ddkXxzReSc/exec';
 const PIPE_DAYS = 60, PIPE_MAX = 20;
 const PIPE_SKIP = /\bsaif\b/i;                            // left the company: kept in totals, not celebrated
+// The pipeline feed hands some deals only a deal number (BH-D-) instead of the listing reference, so the TV can't
+// match the property or its photos. These are the listing refs read from the LOCAL PIPELINE 2026 sheet for those deals.
+const REF_FIX = {
+  'BH-D-319709': 'BH-R-296103', 'BH-D-319714': 'BH-R-300433', 'BH-D-319746': 'BH-R-289166',
+  'BH-D-319764': 'BH-R-291182', 'BH-D-319767': 'BH-R-300760', 'BH-D-319794': 'BH-R-300784',
+  'BH-D-319802': 'BH-R-292741', 'BH-D-319813': 'BH-R-297096', 'BH-D-319812': 'BH-R-300008',
+  'BH-D-319899': 'BH-R-301303', 'BH-D-319912': 'BH-R-301158'
+};
 // Local Division agents who may have no live listing right now (everyone with a live listing is picked up automatically)
 const PIPE_EXTRA = ['Malak Chouiref', 'Mohammad Abughaush', 'Mamoun Hemora'];
 await (async () => {
@@ -361,16 +369,17 @@ await (async () => {
     if (PIPE_SKIP.test(d.sellerAgent || '') && PIPE_SKIP.test(d.buyerAgent || '')) continue;
     const agents = [...new Set([d.sellerAgent, d.buyerAgent].map(localAgent).filter(Boolean))];
     if (!agents.length) continue;
-    const m = /^[A-Z]{2}-([SR])-(\d+)/i.exec(d.ref || '');
+    const fref = REF_FIX[(d.ref || '').trim()] || d.ref;   // substitute the listing ref when the feed gave only a deal number
+    const m = /^[A-Z]{2}-([SR])-(\d+)/i.exec(fref || '');
     if (!m) continue;
     const kind = m[1].toUpperCase() === 'R' ? 'rented' : 'sold';   // the listing reference says sale or rental
-    let det = prev[d.ref];
+    let det = prev[fref];
     if (det && det.miss && Date.now() - det.miss > 864e5) det = null;   // re-check a missing listing once a day
     if (!det && looked < 25) { det = await engage(m[2]); looked++; await sleep(1500); }
-    if (det) cache[d.ref] = det;
+    if (det) cache[fref] = det;
     if (!det || !det.imgs || !det.imgs.length) continue;
     deals.push({
-      kind, date: d.date, ref: d.ref, price: d.price, status: d.status || '',
+      kind, date: d.date, ref: fref, price: d.price, status: d.status || '',
       agents: agents.map(a => ({ name: a, avatar: avatars[key(a)] || '' })),
       title: det.title, ptype: det.ptype, beds: det.beds, baths: det.baths, size: det.size, bld: det.bld, area: det.area, loc: det.loc, imgs: det.imgs
     });
